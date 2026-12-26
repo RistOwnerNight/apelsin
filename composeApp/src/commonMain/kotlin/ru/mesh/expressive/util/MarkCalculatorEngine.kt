@@ -9,6 +9,21 @@ import ru.mesh.expressive.data.model.SubjectSummary
 import kotlin.math.ceil
 import kotlin.math.floor
 
+private fun calcCountedValue(mark: MarkItem, overrideValue: Int? = null): Int? {
+    if (overrideValue == 1 && mark.scale == GradeScale.FIVE) return 1
+    val classified = MarkScale.classify(mark, overrideValue)
+    if (classified is MarkCount.Counted) return classified.value
+    if (classified == MarkCount.Dropped &&
+        overrideValue == null &&
+        mark.scale == GradeScale.FIVE &&
+        mark.value == 1 &&
+        (!mark.isPointLike || mark.isPointExpired)
+    ) {
+        return 1
+    }
+    return null
+}
+
 data class SimulatedExistingMark(
     val index: Int,
     val original: MarkItem,
@@ -31,10 +46,9 @@ data class SimulatedExistingMark(
             else -> original.effectiveValue
         }
 
-    /** Value used in the simulation, by the same rules as the Marks screen; null when not counted. */
+    /** Value used in the simulation, by the same rules as the Marks screen plus grade 1; null when not counted. */
     val simCountedValue: Int?
-        get() = if (isExcluded) null
-        else (MarkScale.classify(original, overrideValue) as? MarkCount.Counted)?.value
+        get() = if (isExcluded) null else calcCountedValue(original, overrideValue)
 
     val isIncludedInCalc: Boolean
         get() = simCountedValue != null
@@ -106,7 +120,7 @@ object MarkCalculatorEngine {
             val w = if (showWeighted) item.original.weight.coerceAtLeast(0.1) else 1.0
             // Base uses the same marks and rules as the simulation, so an unchanged set gives delta 0.
             // (It used to be compared with the server average, which showed a fake delta.)
-            val baseValue = MarkScale.countedValue(item.original)
+            val baseValue = calcCountedValue(item.original)
             if (baseValue != null) {
                 baseSum += baseValue * w
                 baseWeight += w
@@ -132,7 +146,7 @@ object MarkCalculatorEngine {
         }
 
         for (vm in virtualMarks) {
-            if (MarkScale.isInRange(vm.value, scale)) {
+            if (vm.value == 1 || MarkScale.isInRange(vm.value, scale)) {
                 val w = if (showWeighted) vm.weight.coerceAtLeast(0.1) else 1.0
                 sum += vm.value * w
                 weight += w

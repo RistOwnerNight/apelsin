@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.FactCheck
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.PendingActions
 import androidx.compose.material.icons.rounded.Today
@@ -59,7 +60,7 @@ import ru.mesh.expressive.data.model.LessonMaterialItem
 import ru.mesh.expressive.ui.components.ExpressiveEmptyState
 import ru.mesh.expressive.ui.components.ExpressiveHomeworkSegmentCard
 import ru.mesh.expressive.ui.components.ExpressivePullToRefreshBox
-import ru.mesh.expressive.ui.components.M3ConnectedButtonGroup
+import ru.mesh.expressive.ui.components.M3SplitFilterButton
 import ru.mesh.expressive.ui.components.computeNextSchoolDayInfo
 import ru.mesh.expressive.ui.components.matchesNextSchoolDay
 import ru.mesh.expressive.ui.components.matchesToday
@@ -438,31 +439,27 @@ fun HomeworkContent(
                 }
             }
 
-            // 2. M3 Connected Button Group Filters
+            // 2. M3 Split Filter Button
             item(key = "homework_filters") {
-                Box(
+                M3SplitFilterButton(
+                    items = filters,
+                    selectedItem = filter,
+                    onItemSelected = { filter = it },
+                    label = { it },
+                    leadingIcon = when (filter) {
+                        "На завтра", "На сегодня" -> Icons.Rounded.Today
+                        "Все" -> Icons.Rounded.Checklist
+                        "Прошлые" -> Icons.Rounded.History
+                        "Активные" -> Icons.Rounded.PendingActions
+                        else -> Icons.Rounded.FactCheck
+                    },
+                    isActiveFilter = filter != initialFilter,
+                    onReset = { filter = initialFilter },
+                    trailingInfo = "${filteredList.size} шт.",
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    M3ConnectedButtonGroup(
-                        items = filters,
-                        selectedItem = filter,
-                        onItemSelected = { filter = it },
-                        label = { it },
-                        icon = { f ->
-                            when (f) {
-                                "На завтра" -> Icons.Rounded.Today
-                                "Все" -> Icons.Rounded.Checklist
-                                "Активные" -> Icons.Rounded.PendingActions
-                                else -> Icons.Rounded.FactCheck
-                            }
-                        },
-                        showCheckmark = true,
-                        scrollable = true
-                    )
-                }
+                        .padding(bottom = 10.dp)
+                )
             }
 
             // 3. Empty State or Segmented Date-Grouped Lists

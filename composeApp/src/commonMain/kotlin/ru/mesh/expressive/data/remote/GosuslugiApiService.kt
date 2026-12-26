@@ -847,9 +847,15 @@ class GosuslugiApiService(
             val status = resp.status.value
             val respHeaders = resp.headers.entries().associate { it.key to it.value }
             if (status !in 200..399) {
-                val snippet = runCatching { resp.bodyAsText() }.getOrDefault("")
-                RegionDiagnosticsLog.log("EPGU_HTTP", "${method.value} /$path -> $status ${snippet.take(512).replace("\n", " ")}")
-                return ApiResponse(statusCode = status, data = null, errorText = snippet, headers = respHeaders)
+                val rawErr = runCatching { resp.bodyAsText() }.getOrDefault("")
+                val snippet = rawErr.take(512).replace("\n", " ")
+                RegionDiagnosticsLog.log("EPGU_HTTP", "${method.value} /$path -> $status $snippet")
+                val errText = if (status == 403 && rawErr.isBlank()) {
+                    "HTTP 403: доступ запрещён"
+                } else {
+                    rawErr
+                }
+                return ApiResponse(statusCode = status, data = null, errorText = errText, headers = respHeaders)
             }
 
             val parsed: T? = when (T::class) {
@@ -858,17 +864,36 @@ class GosuslugiApiService(
                 String::class -> resp.bodyAsText() as T
                 JsonElement::class -> {
                     val txt = resp.bodyAsText()
-                    if (txt.isBlank()) null else meshJson.parseToJsonElement(txt) as T
+                    if (txt.isBlank()) {
+                        null
+                    } else {
+                        try {
+                            meshJson.parseToJsonElement(txt) as T
+                        } catch (e: Exception) {
+                            RegionDiagnosticsLog.log("EPGU_PARSE", "${method.value} /$path -> $status json error: ${e.message}")
+                            null
+                        }
+                    }
                 }
                 else -> {
                     val txt = resp.bodyAsText()
-                    if (txt.isBlank()) null else meshJson.decodeFromString<T>(txt)
+                    if (txt.isBlank()) {
+                        null
+                    } else {
+                        try {
+                            meshJson.decodeFromString<T>(txt)
+                        } catch (e: Exception) {
+                            RegionDiagnosticsLog.log("EPGU_PARSE", "${method.value} /$path -> $status decode error: ${e.message}")
+                            null
+                        }
+                    }
                 }
             }
             ApiResponse(statusCode = status, data = parsed, headers = respHeaders)
         } catch (e: Exception) {
-            RegionDiagnosticsLog.log("EPGU_HTTP_ERR", "${method.value} /$path -> ${e::class.simpleName}: ${e.message}")
-            ApiResponse(statusCode = 0, data = null, errorText = e.message)
+            val detail = e.message?.takeIf { it.isNotBlank() } ?: e::class.simpleName ?: "Network error"
+            RegionDiagnosticsLog.log("EPGU_HTTP_ERR", "${method.value} /$path -> ${e::class.simpleName}: $detail")
+            ApiResponse(statusCode = 0, data = null, errorText = detail)
         }
     }
 
@@ -1044,10 +1069,10 @@ class EsiaProfileApiService(
 
 object GosuslugiApiClient {
     fun create(sessionManager: SessionManager): GosuslugiApiService =
-        GosuslugiApiService(sessionManager)
+        GosuslugiApiService(sessionManager, MeshNetworkClient.httpClient)
 
     fun createEsiaProfileApi(sessionManager: SessionManager): EsiaProfileApiService =
-        EsiaProfileApiService(sessionManager)
+        EsiaProfileApiService(sessionManager, MeshNetworkClient.httpClient)
 }
 
 object GosuslugiIntervalHelper {

@@ -273,7 +273,12 @@ class MeshEjCoreExtendedApi(private val client: HttpClient) {
         token: String,
         profileId: Long,
         subsystem: String = "familymp",
-        clientType: String = "diary-mobile"
+        clientType: String = "diary-mobile",
+        acceptLanguage: String = "ru",
+        roleId: String? = null,
+        skipUnauthNotify: String? = null,
+        forceSubsystem: String? = null,
+        skipProfeducationRewrite: String? = null
     ): ApiResponse<JsonElement> = executeMeshRequest(
         client = client,
         method = HttpMethod.Get,
@@ -282,7 +287,33 @@ class MeshEjCoreExtendedApi(private val client: HttpClient) {
             "Authorization" to token,
             "Profile-id" to profileId.toString(),
             "X-Mes-Subsystem" to subsystem,
-            "client-type" to clientType
+            "client-type" to clientType,
+            "Accept-Language" to acceptLanguage,
+            "X-Mes-RoleId" to roleId,
+            "X-Skip-Unauth-Notify" to skipUnauthNotify,
+            "X-Force-Subsystem" to forceSubsystem,
+            "X-Skip-Profeducation-Rewrite" to skipProfeducationRewrite
+        )
+    )
+
+    suspend fun getAcademicYearsByProfileStr(
+        token: String,
+        profileId: String,
+        subsystem: String = "familymp",
+        clientType: String = "diary-mobile",
+        acceptLanguage: String = "ru",
+        roleId: String? = null
+    ): ApiResponse<JsonElement> = executeMeshRequest(
+        client = client,
+        method = HttpMethod.Get,
+        rawUrl = "${base}api/ej/core/family/v1/academic_years",
+        headersMap = mapOf(
+            "Authorization" to token,
+            "profile-id" to profileId,
+            "X-Mes-Subsystem" to subsystem,
+            "client-type" to clientType,
+            "Accept-Language" to acceptLanguage,
+            "X-Mes-RoleId" to roleId
         )
     )
 
@@ -909,36 +940,39 @@ class MeshWorkbookApi(private val client: HttpClient) {
         token: String,
         subsystem: String = "familymp",
         roleId: String? = null,
-        personId: String
+        personId: String,
+        profileId: String? = null
     ): ApiResponse<List<WorkbookLatestWorkDto>> = executeMeshRequest(
         client = client,
         method = HttpMethod.Get,
         rawUrl = "${base}api/ej/workbook/v1/workBook/latest",
-        headersMap = mapOf("Authorization" to token, "X-Mes-Subsystem" to subsystem, "x-mes-roleid" to roleId),
+        headersMap = mapOf("Authorization" to token, "X-Mes-Subsystem" to subsystem, "x-mes-roleid" to roleId, "Profile-id" to profileId),
         queryParams = listOf("personId" to personId)
     )
 
     suspend fun getPeriods(
         token: String,
         subsystem: String = "familymp",
-        roleId: String? = null
+        roleId: String? = null,
+        profileId: String? = null
     ): ApiResponse<List<WorkbookPeriodDto>> = executeMeshRequest(
         client = client,
         method = HttpMethod.Get,
         rawUrl = "${base}api/ej/workbook/v1/workBook/periods",
-        headersMap = mapOf("Authorization" to token, "X-Mes-Subsystem" to subsystem, "x-mes-roleid" to roleId)
+        headersMap = mapOf("Authorization" to token, "X-Mes-Subsystem" to subsystem, "x-mes-roleid" to roleId, "Profile-id" to profileId)
     )
 
     suspend fun getSubjects(
         token: String,
         subsystem: String = "familymp",
         roleId: String? = null,
-        personId: String
+        personId: String,
+        profileId: String? = null
     ): ApiResponse<List<WorkbookSubjectDto>> = executeMeshRequest(
         client = client,
         method = HttpMethod.Get,
         rawUrl = "${base}api/ej/workbook/v1/workBook/subjects/all",
-        headersMap = mapOf("Authorization" to token, "X-Mes-Subsystem" to subsystem, "x-mes-roleid" to roleId),
+        headersMap = mapOf("Authorization" to token, "X-Mes-Subsystem" to subsystem, "x-mes-roleid" to roleId, "Profile-id" to profileId),
         queryParams = listOf("personId" to personId)
     )
 
@@ -946,12 +980,13 @@ class MeshWorkbookApi(private val client: HttpClient) {
         token: String,
         subsystem: String = "familypom",
         roleId: String? = null,
-        personId: String
+        personId: String,
+        profileId: String? = null
     ): ApiResponse<List<WorkbookSubjectDto>> = executeMeshRequest(
         client = client,
         method = HttpMethod.Get,
         rawUrl = "${base}api/ej/workbook/v1/workbook/subjects/all",
-        headersMap = mapOf("Authorization" to token, "X-Mes-Subsystem" to subsystem, "x-mes-roleid" to roleId),
+        headersMap = mapOf("Authorization" to token, "X-Mes-Subsystem" to subsystem, "x-mes-roleid" to roleId, "Profile-id" to profileId),
         queryParams = listOf("personId" to personId)
     )
 
@@ -962,12 +997,13 @@ class MeshWorkbookApi(private val client: HttpClient) {
         subjectId: Long,
         personId: String,
         startDate: String,
-        endDate: String
+        endDate: String,
+        profileId: String? = null
     ): ApiResponse<List<WorkbookSubjectWorkDto>> = executeMeshRequest(
         client = client,
         method = HttpMethod.Get,
         rawUrl = "${base}api/ej/workbook/v1/workBook/subjects/$subjectId",
-        headersMap = mapOf("Authorization" to token, "X-Mes-Subsystem" to subsystem, "x-mes-roleid" to roleId),
+        headersMap = mapOf("Authorization" to token, "X-Mes-Subsystem" to subsystem, "x-mes-roleid" to roleId, "Profile-id" to profileId),
         queryParams = listOf("personId" to personId, "startDate" to startDate, "endDate" to endDate)
     )
 
@@ -977,12 +1013,13 @@ class MeshWorkbookApi(private val client: HttpClient) {
         roleId: String? = null,
         personId: String,
         workType: String,
-        lessonScheduleItemId: Long
+        lessonScheduleItemId: Long,
+        profileId: String? = null
     ): ApiResponse<WorkbookWorkDetailDto> = executeMeshRequest(
         client = client,
         method = HttpMethod.Get,
         rawUrl = "${base}api/ej/workbook/v1/workBook/work",
-        headersMap = mapOf("Authorization" to token, "X-Mes-Subsystem" to subsystem, "x-mes-roleid" to roleId),
+        headersMap = mapOf("Authorization" to token, "X-Mes-Subsystem" to subsystem, "x-mes-roleid" to roleId, "Profile-id" to profileId),
         queryParams = listOf(
             "personId" to personId,
             "workType" to workType,

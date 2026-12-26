@@ -43,11 +43,18 @@ actual fun rememberLiveBackdropBlurState(blurRadiusDp: Float): LiveBackdropBlurS
             blurredNode = RenderNode("liveBackdropBlurred")
         }
     }
-    state.blurRadiusPx = radiusPx
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        (state.blurredNode as? RenderNode)?.setRenderEffect(
+    val blurEffect = remember(radiusPx) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             RenderEffect.createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP)
-        )
+        } else {
+            null
+        }
+    }
+    if (state.blurRadiusPx != radiusPx) {
+        state.blurRadiusPx = radiusPx
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurEffect != null) {
+            (state.blurredNode as? RenderNode)?.setRenderEffect(blurEffect)
+        }
     }
     return state
 }

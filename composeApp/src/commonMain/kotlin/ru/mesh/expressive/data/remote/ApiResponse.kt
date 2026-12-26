@@ -59,16 +59,18 @@ internal suspend inline fun <reified T> executeMeshRequest(
         parsed.host
     }
 
+    val useDirectSchoolApi = RegionRegistry.collegeUseDirectFamilyMobile ||
+        RegionRegistry.collegeMobileSubsystemOverride == "familymp"
     val skipProfeducationRewrite = headersMap.entries.firstOrNull {
         it.key.equals("X-Skip-Profeducation-Rewrite", ignoreCase = true)
-    }?.value == "1" || RegionRegistry.collegeUseDirectFamilyMobile
+    }?.value == "1" || useDirectSchoolApi
 
     var path = parsed.path
     if (region.isCollege) {
         path = when {
-            path.startsWith("/api/ej/") -> path.replaceFirst("/api/ej/", "/api/profeducation/")
+            path.startsWith("/api/ej/") && !skipProfeducationRewrite -> path.replaceFirst("/api/ej/", "/api/profeducation/")
             path.startsWith("/api/family/mobile/") && !skipProfeducationRewrite -> path.replaceFirst("/api/family/mobile/", "/api/profeducation/family/mobile/")
-            path.startsWith("/api/eventcalendar/") -> path.replaceFirst("/api/eventcalendar/", "/api/profeducation/eventcalendar/")
+            path.startsWith("/api/eventcalendar/") && !skipProfeducationRewrite -> path.replaceFirst("/api/eventcalendar/", "/api/profeducation/eventcalendar/")
             path.startsWith("/api/family/ispp/") -> path.replaceFirst("/api/family/ispp/", "/api/profeducation/family/ispp/")
             path == "/api/family/materials/v1/compilations" -> "/api/family/materials/v1/profeducation/compilations"
             else -> path
@@ -112,8 +114,20 @@ internal suspend inline fun <reified T> executeMeshRequest(
 
     val isFamilyMobilePath = path.startsWith("/api/family/mobile/") ||
         path.startsWith("/api/profeducation/family/mobile/")
+    val isDirectSchoolFallbackPath = region.isCollege &&
+        !path.startsWith("/api/profeducation/") && (
+            (useDirectSchoolApi && (
+                path.startsWith("/api/family/mobile/") ||
+                    path.startsWith("/api/eventcalendar/") ||
+                    path.startsWith("/api/ej/")
+                )) ||
+                path.startsWith("/api/additional_education/") ||
+                path.startsWith("/api/circles/") ||
+                path.startsWith("/api/soft_skills/")
+            )
     val effectiveMobileSubsystem = when {
         !forceSubsystem.isNullOrBlank() -> forceSubsystem
+        isDirectSchoolFallbackPath -> RegionRegistry.collegeMobileSubsystemOverride ?: "familymp"
         region.isCollege && isFamilyMobilePath -> RegionRegistry.collegeMobileSubsystemOverride
         else -> null
     }
@@ -126,10 +140,23 @@ internal suspend inline fun <reified T> executeMeshRequest(
         }
     }
 
-    if (region.isCollege && !path.contains("/acl/") && !path.startsWith("/api/family/web/") && getHeaderIgnoreCase(effectiveHeaders, "X-Mes-RoleId") == null) {
+    val isEjOrProfCore = path.startsWith("/api/ej/core/family/") || path.startsWith("/api/profeducation/core/family/")
+    val isWorkbookOrAttachmentsPath = path.startsWith("/api/ej/workbook/") ||
+        path.startsWith("/api/profeducation/workbook/") ||
+        path.startsWith("/api/ej/attachments/") ||
+        path.startsWith("/api/profeducation/attachments/")
+    if (isDirectSchoolFallbackPath) {
+        setHeaderIgnoreCase(effectiveHeaders, "X-Mes-RoleId", if (collegeRoleId == "2") "2" else "1")
+    } else if (region.isCollege && !path.contains("/acl/") && !path.startsWith("/api/family/web/") && getHeaderIgnoreCase(effectiveHeaders, "X-Mes-RoleId") == null) {
         effectiveHeaders["X-Mes-RoleId"] = collegeRoleId
-    } else if (region.isMoscowRegion && !region.isCollege && isFamilyMobilePath && getHeaderIgnoreCase(effectiveHeaders, "X-Mes-RoleId") == null) {
+    } else if (region.isMoscowRegion && !region.isCollege && (isFamilyMobilePath || isEjOrProfCore || isWorkbookOrAttachmentsPath) && getHeaderIgnoreCase(effectiveHeaders, "X-Mes-RoleId") == null) {
         effectiveHeaders["X-Mes-RoleId"] = if (collegeRoleId == "2") "2" else "1"
+    }
+    if ((isEjOrProfCore || isWorkbookOrAttachmentsPath) && getHeaderIgnoreCase(effectiveHeaders, "Accept-Language") != "ru") {
+        setHeaderIgnoreCase(effectiveHeaders, "Accept-Language", "ru")
+    }
+    if (isWorkbookOrAttachmentsPath && getHeaderIgnoreCase(effectiveHeaders, "client-type") == null) {
+        effectiveHeaders["client-type"] = "diary-mobile"
     }
     if (region.isCollege && path.startsWith("/api/family/materials/") && getHeaderIgnoreCase(effectiveHeaders, "x-mes-globalroleid") != collegeRoleId) {
         setHeaderIgnoreCase(effectiveHeaders, "x-mes-globalroleid", collegeRoleId)
@@ -165,9 +192,8 @@ internal suspend inline fun <reified T> executeMeshRequest(
     val needsAuthToken = path.contains("/acl/") ||
         path.startsWith("/api/family/web/") ||
         path.startsWith("/api/family/materials/") ||
-        path.startsWith("/api/ej/") ||
+        (path.startsWith("/api/ej/") && !isWorkbookOrAttachmentsPath) ||
         path.startsWith("/api/profeducation/partners/") ||
-        path.startsWith("/api/profeducation/workbook/") ||
         path.startsWith("/api/avatarmanagement/") ||
         (region.isCollege && isFamilyMobilePath && (forceAuthToken == "1" || RegionRegistry.collegeForceAuthToken))
     if (needsAuthToken &&
@@ -204,11 +230,8 @@ internal suspend inline fun <reified T> executeMeshRequest(
             )
             if (status == 401 && !skipUnauthNotify) {
                 val auth = getHeaderIgnoreCase(effectiveHeaders, "Authorization") ?: getHeaderIgnoreCase(effectiveHeaders, "Auth-Token")
-                val isCoreDiaryEndpoint = path.contains("/api/family/") ||
-                    path.contains("/api/profeducation/family/") ||
-                    path.contains("/api/eventcalendar/") ||
-                    path.contains("/api/profeducation/eventcalendar/")
-                if (!auth.isNullOrBlank() && isCoreDiaryEndpoint) {
+                val isSessionTerminated = MeshNetworkClient.isSessionTerminated401(errBody)
+                if (!auth.isNullOrBlank() && (MeshNetworkClient.isCoreDiaryEndpoint(path) || isSessionTerminated)) {
                     MeshNetworkClient.notifyUnauthorizedIfDue()
                 }
             }

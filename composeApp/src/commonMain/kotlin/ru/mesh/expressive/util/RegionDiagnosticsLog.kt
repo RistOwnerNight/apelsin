@@ -3,6 +3,10 @@ package ru.mesh.expressive.util
 import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import ru.mesh.expressive.data.local.SessionManager
 import ru.mesh.expressive.data.remote.RegionRegistry
 import ru.mesh.expressive.data.remote.appendDiagnosticsLog
@@ -10,6 +14,9 @@ import ru.mesh.expressive.data.remote.getCurrentAppVersion
 import ru.mesh.expressive.data.remote.getDeviceModelName
 import ru.mesh.expressive.data.remote.getOsTypeName
 import ru.mesh.expressive.data.remote.getOsVersionName
+import ru.mesh.expressive.data.remote.meshJson
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 object RegionDiagnosticsLog {
     private const val MAX_ENTRIES = 120
@@ -47,15 +54,18 @@ object RegionDiagnosticsLog {
         sb.appendLine("Region: rgn=${region.rgn}, name=$regionLabel")
         sb.appendLine("Endpoints: school=${region.apiSchoolUrl}, base=${region.apiBaseUrl}, epgu=${region.isGosuslugiProvider}")
         sb.appendLine("Network: bypassVpn=${sessionManager.bypassVpnForNetwork}")
+        val epguClaims = buildEpguJwtSummary(sessionManager.epguAccessToken)
         sb.appendLine(
             "Session: isLoggedIn=${sessionManager.isLoggedIn}, " +
                 "authTokenLen=${sessionManager.authToken?.length ?: 0}, " +
-                "profileId=${sessionManager.profileId}, " +
-                "studentId=${sessionManager.studentId}, " +
+                "profileIdLen=${sessionManager.profileId.length}, " +
+                "personIdLen=${idLen(sessionManager.personId)}, " +
+                "studentIdLen=${idLen(sessionManager.studentId)}, " +
                 "epguSessionLen=${sessionManager.epguSessionId?.length ?: 0}, " +
                 "epguAccessLen=${sessionManager.epguAccessToken?.length ?: 0}, " +
-                "epguUserId=${sessionManager.epguUserId ?: "null"}, " +
-                "epguStudentId=${sessionManager.epguStudentId ?: "null"}"
+                "epguUserIdLen=${sessionManager.epguUserId?.length ?: 0}, " +
+                "epguStudentIdLen=${sessionManager.epguStudentId?.length ?: 0}" +
+                epguClaims
         )
         sb.appendLine("--- Logs (${entries.size}) ---")
         if (entries.isEmpty()) {
@@ -64,6 +74,36 @@ object RegionDiagnosticsLog {
             entries.forEach { sb.appendLine(it) }
         }
         return redactFio(sb.toString(), sessionManager)
+    }
+
+    private fun idLen(id: Long): Int = if (id > 0L) id.toString().length else 0
+
+    @OptIn(ExperimentalEncodingApi::class)
+    private fun buildEpguJwtSummary(token: String?): String {
+        val raw = token?.trim().orEmpty()
+        if (raw.isEmpty()) return ""
+        return try {
+            val parts = raw.split(".")
+            if (parts.size < 2) return ", epguJwt=invalid"
+            val payloadBytes = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
+                .decode(parts[1].trimEnd('='))
+            val obj = meshJson.parseToJsonElement(payloadBytes.decodeToString()).jsonObject
+            val tr = obj["urn:esia:sbj_is_tr"]?.jsonPrimitive?.contentOrNull
+                ?: obj["trusted"]?.jsonPrimitive?.contentOrNull
+                ?: "?"
+            val scopeLen = obj["scope"]?.jsonPrimitive?.contentOrNull?.length ?: 0
+            val expSec = obj["exp"]?.jsonPrimitive?.longOrNull
+            val expState = if (expSec == null) {
+                "?"
+            } else if (Clock.System.now().toEpochMilliseconds() / 1000L >= expSec) {
+                "exp"
+            } else {
+                "ok"
+            }
+            ", epguTr=$tr, epguScopeLen=$scopeLen, epguJwtExp=$expState"
+        } catch (_: Exception) {
+            ", epguJwt=unreadable"
+        }
     }
 
     private fun redactFio(text: String, sessionManager: SessionManager): String {

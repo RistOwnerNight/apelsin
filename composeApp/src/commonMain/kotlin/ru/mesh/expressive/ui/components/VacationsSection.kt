@@ -98,14 +98,16 @@ fun VacationsCard(
                 containerColor = MaterialTheme.colorScheme.secondaryContainer
             )
         ) {
-            val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
-            val activeVac = allVacations.firstOrNull { v ->
-                try {
-                    today <= LocalDate.parse(v.endDate.take(10))
-                } catch (_: Exception) {
-                    v.isCurrent || v.isUpcoming
-                }
-            } ?: upcomingVacation ?: allVacations.firstOrNull()
+            val today = remember { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
+            val activeVac = remember(allVacations, upcomingVacation, today) {
+                allVacations.firstOrNull { v ->
+                    try {
+                        today <= LocalDate.parse(v.endDate.take(10))
+                    } catch (_: Exception) {
+                        v.isCurrent || v.isUpcoming
+                    }
+                } ?: upcomingVacation ?: allVacations.firstOrNull()
+            }
 
             Row(
                 modifier = Modifier
@@ -143,7 +145,9 @@ fun VacationsCard(
                     Column {
                         val vac = activeVac
                         val title = vac?.title ?: "Каникулы"
-                        val dateRange = if (vac != null) formatVacationDates(vac.startDate, vac.endDate) else ""
+                        val dateRange = remember(vac?.startDate, vac?.endDate) {
+                            if (vac != null) formatVacationDates(vac.startDate, vac.endDate) else ""
+                        }
 
                         Text(
                             text = title,
@@ -160,18 +164,20 @@ fun VacationsCard(
                     }
                 }
 
-                val (isVacCurrent, daysLeft) = if (activeVac != null) {
-                    try {
-                        val dStart = LocalDate.parse(activeVac.startDate.take(10))
-                        val dEnd = LocalDate.parse(activeVac.endDate.take(10))
-                        val current = today >= dStart && today <= dEnd
-                        val left = if (today < dStart) today.daysUntil(dStart) else null
-                        current to left
-                    } catch (_: Exception) {
-                        activeVac.isCurrent to activeVac.daysUntilStart
+                val (isVacCurrent, daysLeft) = remember(activeVac, today) {
+                    if (activeVac != null) {
+                        try {
+                            val dStart = LocalDate.parse(activeVac.startDate.take(10))
+                            val dEnd = LocalDate.parse(activeVac.endDate.take(10))
+                            val current = today >= dStart && today <= dEnd
+                            val left = if (today < dStart) today.daysUntil(dStart) else null
+                            current to left
+                        } catch (_: Exception) {
+                            activeVac.isCurrent to activeVac.daysUntilStart
+                        }
+                    } else {
+                        false to null
                     }
-                } else {
-                    false to null
                 }
 
                 if (daysLeft != null && daysLeft > 0) {
@@ -283,13 +289,27 @@ fun VacationsBottomSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
-                val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
+                val today = remember { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     vacations.forEachIndexed { idx, vac ->
+                        val dateRange = remember(vac.startDate, vac.endDate) {
+                            formatVacationDates(vac.startDate, vac.endDate)
+                        }
+                        val (isVacCurrent, daysUntilLocal) = remember(vac, today) {
+                            try {
+                                val dStart = LocalDate.parse(vac.startDate.take(10))
+                                val dEnd = LocalDate.parse(vac.endDate.take(10))
+                                val cur = today >= dStart && today <= dEnd
+                                val left = if (today < dStart) today.daysUntil(dStart) else null
+                                cur to left
+                            } catch (_: Exception) {
+                                vac.isCurrent to vac.daysUntilStart
+                            }
+                        }
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = expressiveSheetSegmentShape(idx, vacations.size),
-                            color = if (vac.isCurrent)
+                            color = if (isVacCurrent)
                                 MaterialTheme.colorScheme.surfaceContainerHighest
                             else
                                 MaterialTheme.colorScheme.surfaceContainerHigh
@@ -310,21 +330,12 @@ fun VacationsBottomSheet(
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        text = formatVacationDates(vac.startDate, vac.endDate),
+                                        text = dateRange,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
 
-                                val (isVacCurrent, daysUntilLocal) = try {
-                                    val dStart = LocalDate.parse(vac.startDate.take(10))
-                                    val dEnd = LocalDate.parse(vac.endDate.take(10))
-                                    val cur = today >= dStart && today <= dEnd
-                                    val left = if (today < dStart) today.daysUntil(dStart) else null
-                                    cur to left
-                                } catch (_: Exception) {
-                                    vac.isCurrent to vac.daysUntilStart
-                                }
                                 Column(horizontalAlignment = Alignment.End) {
                                     if (isVacCurrent) {
                                         Surface(shape = PillShape, color = Color(0xFF2E7D32)) {

@@ -81,9 +81,11 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MenuOpen
 import androidx.compose.material.icons.rounded.MergeType
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material.icons.rounded.Wallpaper
@@ -144,6 +146,7 @@ import ru.mesh.expressive.ui.viewmodel.MainTab
 import kotlin.math.roundToInt
 
 private val ExpressiveSpring = spring<Float>(dampingRatio = 0.9f, stiffness = 700f)
+private val HEX_COLOR_REGEX = Regex("^#[0-9A-F]{6}$")
 
 @Composable
 private fun AppearanceCardHeader(
@@ -672,7 +675,7 @@ private fun CustomColorPickerDialog(
                         val cleaned = raw.uppercase().take(7)
                         hexInput = cleaned
                         val normalized = if (cleaned.startsWith("#")) cleaned else "#$cleaned"
-                        if (normalized.matches(Regex("^#[0-9A-F]{6}$"))) {
+                        if (normalized.matches(HEX_COLOR_REGEX)) {
                             runCatching {
                                 val parsed = ("FF" + normalized.removePrefix("#")).toLong(16).toInt()
                                 val hsv = argbToHsv(parsed)
@@ -788,13 +791,12 @@ fun DockStylePickerCard(
                         )
                     }
                     val selectedAction = actionOptions.find { it.first == rightAction } ?: actionOptions.first()
-                    M3ConnectedButtonGroup(
+                    M3SplitFilterButton(
                         items = actionOptions,
                         selectedItem = selectedAction,
                         onItemSelected = { onSelectRightAction(it.first) },
                         label = { it.second },
-                        showCheckmark = true,
-                        scrollable = true
+                        leadingIcon = Icons.Rounded.Tune
                     )
                 }
             }
@@ -826,13 +828,12 @@ fun DockStylePickerCard(
             } else {
                 searchOptions.find { it.first == searchPlacement } ?: searchOptions.first()
             }
-            M3ConnectedButtonGroup(
+            M3SplitFilterButton(
                 items = searchOptions,
                 selectedItem = selectedSearch,
                 onItemSelected = { onSelectSearchPlacement(it.first) },
                 label = { it.second },
-                showCheckmark = true,
-                scrollable = true
+                leadingIcon = Icons.Rounded.Search
             )
         }
 
@@ -849,13 +850,12 @@ fun DockStylePickerCard(
                 )
             }
             val selectedMenuStyle = menuStyleOptions.find { it.first == menuStyle } ?: menuStyleOptions.first()
-            M3ConnectedButtonGroup(
+            M3ExpandingIconToolbar(
                 items = menuStyleOptions,
                 selectedItem = selectedMenuStyle,
                 onItemSelected = { onSelectMenuStyle(it.first) },
                 label = { it.second },
-                showCheckmark = true,
-                scrollable = true
+                icon = { if (it.first == "OLD") Icons.Rounded.MenuOpen else Icons.Rounded.ViewAgenda }
             )
         }
 
@@ -887,13 +887,12 @@ fun DockStylePickerCard(
             } else {
                 eventsOptions.find { it.first == eventsFeedPlacement } ?: eventsOptions.first()
             }
-            M3ConnectedButtonGroup(
+            M3SplitFilterButton(
                 items = eventsOptions,
                 selectedItem = selectedEvents,
                 onItemSelected = { onSelectEventsFeedPlacement(it.first) },
                 label = { it.second },
-                showCheckmark = true,
-                scrollable = true
+                leadingIcon = Icons.Rounded.Notifications
             )
         }
     }
@@ -1561,12 +1560,13 @@ fun DrawerVisibilityDialog(
                         )
                     }
                     val selectedStyle = styleOptions.find { it.first == menuStyle } ?: styleOptions.first()
-                    M3ConnectedButtonGroup(
+                    M3ExpandingIconToolbar(
                         items = styleOptions,
                         selectedItem = selectedStyle,
                         onItemSelected = { onSelectMenuStyle(it.first) },
                         label = { it.second },
-                        showCheckmark = true
+                        icon = { if (it.first == "OLD") Icons.Rounded.MenuOpen else Icons.Rounded.ViewAgenda },
+                        useBackdropBlur = false
                     )
                 }
 
@@ -2047,12 +2047,14 @@ fun MenuButtonContextMenuBody(
                         )
                     }
                     val selected = styleOptions.find { it.first == menuStyle } ?: styleOptions.first()
-                    M3ConnectedButtonGroup(
+                    M3ExpandingIconToolbar(
                         items = styleOptions,
                         selectedItem = selected,
                         onItemSelected = { onSelectMenuStyle(it.first) },
                         label = { it.second },
-                        showCheckmark = true
+                        icon = { if (it.first == "OLD") Icons.Rounded.MenuOpen else Icons.Rounded.ViewAgenda },
+                        useBackdropBlur = false,
+                        expandAllIfFits = true
                     )
                 }
             }
@@ -2118,12 +2120,14 @@ fun MenuButtonContextMenu(
                         )
                     }
                     val selected = styleOptions.find { it.first == menuStyle } ?: styleOptions.first()
-                    M3ConnectedButtonGroup(
+                    M3ExpandingIconToolbar(
                         items = styleOptions,
                         selectedItem = selected,
                         onItemSelected = { onSelectMenuStyle(it.first) },
                         label = { it.second },
-                        showCheckmark = true
+                        icon = { if (it.first == "OLD") Icons.Rounded.MenuOpen else Icons.Rounded.ViewAgenda },
+                        useBackdropBlur = false,
+                        expandAllIfFits = true
                     )
                 }
             }

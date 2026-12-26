@@ -637,6 +637,7 @@ class OAuthManager(
                 if (!force && currentRaw.length > 20 && !TokenUtils.isJwtExpired(currentRaw)) {
                     val rotatedByPeer = failedRaw.isNotEmpty() && currentRaw != failedRaw
                     val refreshedRecently = lastGlobalRefreshedToken == currentRaw &&
+                        (failedRaw.isEmpty() || failedRaw != currentRaw) &&
                         (Clock.System.now().toEpochMilliseconds() - lastGlobalRefreshSuccessMs) < RECENT_REFRESH_DEDUP_WINDOW_MS
                     if (rotatedByPeer || refreshedRecently) {
                         return@withLock Result.success(currentRaw)

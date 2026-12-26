@@ -21,7 +21,7 @@ import org.jetbrains.compose.ui.tooling.preview.Preview
 import ru.mesh.expressive.data.model.FeedEventItem
 import ru.mesh.expressive.ui.components.ExpressiveEmptyState
 import ru.mesh.expressive.ui.components.ExpressivePullToRefreshBox
-import ru.mesh.expressive.ui.components.M3ConnectedButtonGroup
+import ru.mesh.expressive.ui.components.M3SplitFilterButton
 import ru.mesh.expressive.ui.theme.*
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
 
@@ -76,14 +76,17 @@ fun EventsFeedContent(
             contentPadding = PaddingValues(top = 12.dp, bottom = ru.mesh.expressive.ui.platform.platformContentBottomPadding())
         ) {
             item {
-                M3ConnectedButtonGroup(
+                M3SplitFilterButton(
                     items = filters,
                     selectedItem = selectedFilter,
                     onItemSelected = { selectedFilter = it },
                     label = { it },
-                    showCheckmark = true,
-                    scrollable = true,
-                    modifier = Modifier.padding(bottom = 4.dp)
+                    isActiveFilter = selectedFilter != "Все",
+                    onReset = { selectedFilter = "Все" },
+                    trailingInfo = "${filteredEvents.size} соб.",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 4.dp)
                 )
             }
 

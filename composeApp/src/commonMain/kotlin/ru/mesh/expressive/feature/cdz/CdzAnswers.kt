@@ -276,13 +276,13 @@ private fun NumberAnswer(
     LaunchedEffect(answer) {
         val nextRaw = textAnswer(answer)
         if (nextRaw.isBlank()) {
-            if (parseCdzNumber(fieldValue.text) != null) {
+            if (parseCdzNumber(fieldValue.text, trimTrailingSeparator = true) != null) {
                 fieldValue = TextFieldValue("")
             }
             return@LaunchedEffect
         }
-        val currentNum = parseCdzNumber(fieldValue.text)
-        val nextNum = parseCdzNumber(nextRaw)
+        val currentNum = parseCdzNumber(fieldValue.text, trimTrailingSeparator = true)
+        val nextNum = parseCdzNumber(nextRaw, trimTrailingSeparator = true)
         if (currentNum == null || nextNum == null || currentNum != nextNum) {
             val formatted = formatCdzNumberDisplay(nextRaw)
             fieldValue = TextFieldValue(formatted, TextRange(formatted.length))
@@ -302,7 +302,7 @@ private fun NumberAnswer(
             TextRange(start, end)
         }
         fieldValue = TextFieldValue(normalized, nextSelection)
-        val parsed = parseCdzNumber(normalized)
+        val parsed = parseCdzNumber(normalized, trimTrailingSeparator = true)
         if (parsed == null) {
             onChanged(emptyJsonObject())
             return
@@ -1250,6 +1250,14 @@ private fun Collection<String>.toJsonArray(): JsonArray = buildJsonArray {
     forEach { add(it) }
 }
 
+private val LEADING_ZERO_DECIMAL_REGEX = Regex("^(-?)0+,")
+private val LEADING_ZERO_INT_REGEX = Regex("^(-?)0([1-9]+)")
+
+private fun normalizeLeadingZeros(value: String): String =
+    value
+        .replace(LEADING_ZERO_DECIMAL_REGEX, "$10,")
+        .replace(LEADING_ZERO_INT_REGEX, "$1$2")
+
 internal fun normalizeCdzNumberInput(raw: String): String? {
     val compact = raw
         .replace('−', '-')
@@ -1276,19 +1284,20 @@ internal fun normalizeCdzNumberInput(raw: String): String? {
             else -> return null
         }
     }
-    return builder.toString()
-        .replace(Regex("^(-?)0+,"), "$10,")
-        .replace(Regex("^(-?)0([1-9]+)"), "$1$2")
+    return normalizeLeadingZeros(builder.toString())
 }
 
-internal fun parseCdzNumber(raw: String): Double? {
-    val normalized = raw
+internal fun parseCdzNumber(raw: String, trimTrailingSeparator: Boolean = false): Double? {
+    var normalized = raw
         .trim()
         .replace('−', '-')
         .replace('–', '-')
         .replace(',', '.')
         .replace(" ", "")
         .replace("\u00A0", "")
+    if (trimTrailingSeparator && normalized.endsWith(".")) {
+        normalized = normalized.dropLast(1)
+    }
     if (normalized.isEmpty() || normalized == "-" || normalized.endsWith(".")) {
         return null
     }
@@ -1300,8 +1309,5 @@ internal fun parseCdzNumber(raw: String): Double? {
 internal fun formatCdzNumberDisplay(raw: String): String {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) return ""
-    return trimmed
-        .replace('.', ',')
-        .replace(Regex("^(-?)0+,"), "$10,")
-        .replace(Regex("^(-?)0([1-9]+)"), "$1$2")
+    return normalizeLeadingZeros(trimmed.replace('.', ','))
 }

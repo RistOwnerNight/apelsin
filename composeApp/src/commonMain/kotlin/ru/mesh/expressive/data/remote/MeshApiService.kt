@@ -486,7 +486,10 @@ class MeshProfileInfoApi(private val client: HttpClient) {
         bearerToken: String,
         authToken: String,
         partnerSourceId: String = "MOBILE",
-        subsystem: String = "familymp"
+        subsystem: String = "familymp",
+        skipUnauthNotify: String? = null,
+        forceSubsystem: String? = null,
+        skipProfeducationRewrite: String? = null
     ): ApiResponse<List<ProfileInfoItemDTO>> = executeMeshRequest(
         client = client,
         method = HttpMethod.Get,
@@ -495,7 +498,10 @@ class MeshProfileInfoApi(private val client: HttpClient) {
             "Authorization" to bearerToken,
             "Auth-Token" to authToken,
             "Partner-Source-Id" to partnerSourceId,
-            "x-mes-subsystem" to subsystem
+            "x-mes-subsystem" to subsystem,
+            "X-Skip-Unauth-Notify" to skipUnauthNotify,
+            "X-Force-Subsystem" to forceSubsystem,
+            "X-Skip-Profeducation-Rewrite" to skipProfeducationRewrite
         )
     )
 
@@ -895,7 +901,10 @@ class MeshFamilyMobileApi(private val client: HttpClient) {
         studentId: Long,
         from: String,
         to: String,
-        cacheControl: String? = null
+        cacheControl: String? = null,
+        skipUnauthNotify: String? = null,
+        forceSubsystem: String? = null,
+        skipProfeducationRewrite: String? = null
     ): ApiResponse<MarksResponseDTO> = executeMeshRequest(
         client = client,
         method = HttpMethod.Get,
@@ -905,7 +914,10 @@ class MeshFamilyMobileApi(private val client: HttpClient) {
             "Profile-Id" to profileId.toString(),
             "x-mes-subsystem" to subsystem,
             "client-type" to clientType,
-            "Cache-Control" to cacheControl
+            "Cache-Control" to cacheControl,
+            "X-Skip-Unauth-Notify" to skipUnauthNotify,
+            "X-Force-Subsystem" to forceSubsystem,
+            "X-Skip-Profeducation-Rewrite" to skipProfeducationRewrite
         ),
         queryParams = listOf("student_id" to studentId.toString(), "from" to from, "to" to to)
     )
@@ -1097,7 +1109,13 @@ class MeshFamilyMobileApi(private val client: HttpClient) {
         profileId: Long,
         subsystem: String = "familymp",
         clientType: String = "diary-mobile",
-        studentId: Long
+        studentId: Long,
+        personId: String? = null,
+        academicYearId: Int? = null,
+        isYearMarksOnly: Boolean? = null,
+        skipUnauthNotify: String? = null,
+        forceSubsystem: String? = null,
+        skipProfeducationRewrite: String? = null
     ): ApiResponse<JsonElement> = executeMeshRequest(
         client = client,
         method = HttpMethod.Get,
@@ -1106,9 +1124,17 @@ class MeshFamilyMobileApi(private val client: HttpClient) {
             "Authorization" to token,
             "Profile-Id" to profileId.toString(),
             "x-mes-subsystem" to subsystem,
-            "client-type" to clientType
+            "client-type" to clientType,
+            "X-Skip-Unauth-Notify" to skipUnauthNotify,
+            "X-Force-Subsystem" to forceSubsystem,
+            "X-Skip-Profeducation-Rewrite" to skipProfeducationRewrite
         ),
-        queryParams = listOf("student_id" to studentId.toString())
+        queryParams = listOf(
+            "student_id" to studentId.toString(),
+            "person_id" to personId,
+            "academic_year_id" to academicYearId?.toString(),
+            "is_year_marks_only" to isYearMarksOnly?.toString()
+        )
     )
 
     suspend fun getNotificationsFeed(
@@ -1293,7 +1319,10 @@ class MeshEventCalendarApi(private val client: HttpClient) {
         beginDate: String,
         endDate: String,
         expand: String = "homework,materials,marks",
-        withReplacementGroups: Boolean = true
+        withReplacementGroups: Boolean = true,
+        skipUnauthNotify: String? = null,
+        forceSubsystem: String? = null,
+        skipProfeducationRewrite: String? = null
     ): ApiResponse<EventCalendarResponse> = executeMeshRequest(
         client = client,
         method = HttpMethod.Get,
@@ -1303,7 +1332,10 @@ class MeshEventCalendarApi(private val client: HttpClient) {
             "Profile-Id" to profileId.toString(),
             "x-mes-subsystem" to subsystem,
             "client-type" to clientType,
-            "x-mes-role" to role
+            "x-mes-role" to role,
+            "X-Skip-Unauth-Notify" to skipUnauthNotify,
+            "X-Force-Subsystem" to forceSubsystem,
+            "X-Skip-Profeducation-Rewrite" to skipProfeducationRewrite
         ),
         queryParams = listOf(
             "person_ids" to personIds,
@@ -2097,7 +2129,7 @@ class MeshUchebnikExamsApi(private val client: HttpClient) {
     ): ApiResponse<JsonElement> = executeMeshRequest(
         client = client,
         method = HttpMethod.Get,
-        rawUrl = "${base}api/nsicache/v1/egeoge",
+        rawUrl = "${base}egeoge/examList.json",
         headersMap = mapOf("Authorization" to token, "x-mes-subsystem" to subsystem)
     )
 
@@ -2156,6 +2188,15 @@ object MeshNetworkClient {
             path.contains("/sps/oauth/")
     }
 
+    internal fun isSessionTerminated401(bodySnippet: String): Boolean {
+        if (bodySnippet.isBlank() || bodySnippet.contains("\"apikey\":null", ignoreCase = true)) {
+            return false
+        }
+        return bodySnippet.contains("authentication_error", ignoreCase = true) ||
+            bodySnippet.contains("Предыдущая сессия", ignoreCase = true) ||
+            bodySnippet.contains("Войдите в ЭЖД заново", ignoreCase = true)
+    }
+
     internal fun isCoreDiaryEndpoint(path: String): Boolean {
         val normalizedPath = path.removePrefix("/api/profeducation")
         return normalizedPath.startsWith("/api/family/mobile/v1/profile") ||
@@ -2164,7 +2205,9 @@ object MeshNetworkClient {
             normalizedPath.startsWith("/api/family/mobile/v1/schedule") ||
             normalizedPath.startsWith("/api/family/mobile/v1/homeworks") ||
             normalizedPath.startsWith("/api/family/mobile/v1/lesson_schedule_items") ||
-            normalizedPath.startsWith("/api/family/mobile/v1/subject_marks")
+            normalizedPath.startsWith("/api/family/mobile/v1/subject_marks") ||
+            path.startsWith("/api/ej/workbook/") ||
+            path.startsWith("/api/profeducation/workbook/")
     }
 
     internal fun is403RefreshCandidatePath(path: String): Boolean {

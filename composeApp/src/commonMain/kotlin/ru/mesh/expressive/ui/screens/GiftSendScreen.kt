@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -37,6 +38,8 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import ru.mesh.expressive.data.model.RewardItem
 import ru.mesh.expressive.ui.components.M3CircularWavyLoader
+import ru.mesh.expressive.ui.components.M3ExpressiveToggleChip
+import ru.mesh.expressive.ui.components.M3SplitFilterButton
 import ru.mesh.expressive.ui.theme.*
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
 
@@ -489,23 +492,16 @@ fun GiftSendScreen(
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        M3SplitFilterButton(
+                            items = GiftFilterCategory.entries,
+                            selectedItem = selectedCategory,
+                            onItemSelected = { selectedCategory = it },
+                            label = { it.label },
+                            isActiveFilter = selectedCategory != GiftFilterCategory.ALL,
+                            onReset = { selectedCategory = GiftFilterCategory.ALL },
+                            trailingInfo = "${filteredGifts.size} шт.",
                             modifier = Modifier.fillMaxWidth()
-                        ) {
-                            items(GiftFilterCategory.entries) { category ->
-                                val isCatSelected = selectedCategory == category
-                                FilterChip(
-                                    selected = isCatSelected,
-                                    onClick = { selectedCategory = category },
-                                    label = { Text(category.label) },
-                                    shape = PillShape,
-                                    leadingIcon = if (isCatSelected) {
-                                        { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(14.dp)) }
-                                    } else null
-                                )
-                            }
-                        }
+                        )
                     }
                 }
 
@@ -566,27 +562,25 @@ fun GiftSendScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             item {
-                                FilterChip(
+                                M3ExpressiveToggleChip(
                                     selected = recipientMode == RecipientSelectionMode.CLASSMATES,
                                     onClick = { recipientMode = RecipientSelectionMode.CLASSMATES },
-                                    label = { Text("Одноклассники (${allRecipients.size})") },
-                                    shape = PillShape
+                                    label = "Одноклассники",
+                                    count = allRecipients.size
                                 )
                             }
                             item {
-                                FilterChip(
+                                M3ExpressiveToggleChip(
                                     selected = recipientMode == RecipientSelectionMode.SCHOOL,
                                     onClick = { recipientMode = RecipientSelectionMode.SCHOOL },
-                                    label = { Text("Вся школа") },
-                                    shape = PillShape
+                                    label = "Вся школа"
                                 )
                             }
                             item {
-                                FilterChip(
+                                M3ExpressiveToggleChip(
                                     selected = recipientMode == RecipientSelectionMode.MANUAL,
                                     onClick = { recipientMode = RecipientSelectionMode.MANUAL },
-                                    label = { Text("Ввести ID") },
-                                    shape = PillShape
+                                    label = "Ввести ID"
                                 )
                             }
                         }
@@ -640,8 +634,8 @@ fun GiftSendScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    items(parallels) { parallel ->
-                                        FilterChip(
+                                    items(parallels, key = { it }) { parallel ->
+                                        M3ExpressiveToggleChip(
                                             selected = parallel == selectedParallel,
                                             onClick = {
                                                 selectedParallel = parallel
@@ -653,8 +647,8 @@ fun GiftSendScreen(
                                                     viewModel.selectSchoolClass(target.third.uid)
                                                 }
                                             },
-                                            label = { Text("$parallel кл.") },
-                                            shape = PillShape
+                                            label = "$parallel кл.",
+                                            showCheckmark = false
                                         )
                                     }
                                 }
@@ -672,12 +666,12 @@ fun GiftSendScreen(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        items(lettersForParallel) { (_, letter, cls) ->
-                                            FilterChip(
+                                        itemsIndexed(lettersForParallel, key = { idx, (_, letter, cls) -> "${cls.uid}_${letter}_${idx}" }) { _, (_, letter, cls) ->
+                                            M3ExpressiveToggleChip(
                                                 selected = cls.uid == selectedSchoolClassUid,
                                                 onClick = { viewModel.selectSchoolClass(cls.uid) },
-                                                label = { Text(letter.ifBlank { cls.displayName }) },
-                                                shape = PillShape
+                                                label = letter.ifBlank { cls.displayName },
+                                                showCheckmark = false
                                             )
                                         }
                                     }

@@ -7,7 +7,6 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.toLocalDateTime
 import ru.mesh.expressive.data.model.CorePeriodItemDTO
-import ru.mesh.expressive.data.model.MarkScale
 import ru.mesh.expressive.data.model.PeriodScheduleItemDTO
 import ru.mesh.expressive.data.model.StudyPeriodOption
 import ru.mesh.expressive.data.model.SubjectSummary
@@ -440,14 +439,7 @@ object DateUtils {
         today: String
     ): SubjectSummary {
         if (period.id == "all") {
-            val expectedCount = subj.periods.sumOf { it.count }.takeIf { it > 0 } ?: subj.marks.size
-            val hasIncompleteMarks = subj.averageMark > 0.0 && subj.marks.size < expectedCount
-            val yearAvg = if (!hasIncompleteMarks && subj.marks.isNotEmpty()) {
-                subj.getEffectiveAverage(showWeighted).takeIf { it > 0.0 } ?: subj.averageMark
-            } else {
-                subj.averageMark
-            }
-            return subj.copy(averageMark = yearAvg)
+            return subj
         }
 
         val matchingPeriod = subj.periods.firstOrNull { p ->
@@ -488,7 +480,7 @@ object DateUtils {
         }
 
         val periodServerAvg = matchingPeriod?.serverAverage?.takeIf { it > 0.0 }
-        val periodAvg = periodServerAvg ?: MarkScale.average(periodMarks, showWeighted).value
+        val periodAvg = matchingPeriod?.average?.takeIf { it > 0.0 } ?: 0.0
 
         val isCompletedPeriod = period.endDate.isNotBlank() && period.endDate < today
         val periodFinalMark = matchingPeriod?.fixedValue

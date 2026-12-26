@@ -488,17 +488,17 @@ fun AiCopyTasksIconPreview() {
 
 private fun formatAiResponseText(raw: String): AnnotatedString {
     val cleaned = raw
-        .replace(Regex("```[a-zA-Z0-9_-]*\\r?\\n?"), "")
+        .replace(CODE_FENCE_REGEX, "")
         .replace("```", "")
-        .replace(Regex("\\$\\$([^$]+)\\$\\$")) { it.groupValues[1].trim() }
-        .replace(Regex("(?<!\\\\)\\$([^$\\n]+)\\$")) { it.groupValues[1].trim() }
+        .replace(BLOCK_LATEX_REGEX) { it.groupValues[1].trim() }
+        .replace(INLINE_LATEX_REGEX) { it.groupValues[1].trim() }
         .trim()
 
     val lines = cleaned.lines()
     return buildAnnotatedString {
         lines.forEachIndexed { lineIdx, rawLine ->
             val trimmedStart = rawLine.trimStart()
-            val headingMatch = Regex("^(#{1,6})\\s+(.+)$").find(trimmedStart)
+            val headingMatch = MD_HEADING_REGEX.find(trimmedStart)
             if (headingMatch != null) {
                 val headingText = headingMatch.groupValues[2].trim()
                 pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
@@ -521,6 +521,10 @@ private fun formatAiResponseText(raw: String): AnnotatedString {
     }
 }
 
+private val CODE_FENCE_REGEX = Regex("```[a-zA-Z0-9_-]*\\r?\\n?")
+private val BLOCK_LATEX_REGEX = Regex("\\$\\$([^$]+)\\$\\$")
+private val INLINE_LATEX_REGEX = Regex("(?<!\\\\)\\$([^$\\n]+)\\$")
+private val MD_HEADING_REGEX = Regex("^(#{1,6})\\s+(.+)$")
 private val INLINE_MD_TOKEN_REGEX = Regex("(\\*\\*[^*\\n]+\\*\\*|__[^_\\n]+__|`[^`\\n]+`|\\*[^*\\n]+\\*)")
 
 private fun AnnotatedString.Builder.appendInlineMarkdown(text: String) {

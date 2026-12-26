@@ -8,9 +8,12 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.Clock
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDateTime
@@ -128,22 +131,41 @@ class CdzSolveViewModel(
         private set
     var autoSolveDurationMinutes by mutableIntStateOf(0)
         private set
+
+    /** Заполнять ЦДЗ по молнии ИИ постепенно (по одному заданию), а не все сразу. */
+    var aiGradualInsert by mutableStateOf(false)
+        private set
+
+    /** Пауза между заданиями при постепенном заполнении. */
+    fun aiPerTaskDelaySec(taskCount: Int): Int =
+        if (autoSolveDurationMinutes > 0) {
+            ((autoSolveDurationMinutes * 60) / taskCount.coerceAtLeast(1)).coerceAtLeast(3)
+        } else {
+            15
+        }
+
+    fun updateAiGradualInsert(enabled: Boolean) {
+        aiGradualInsert = enabled
+        sessionManager.aiGradualCdzInsert = enabled
+    }
+
     var autoFinishRemainingSec by mutableLongStateOf(0L)
         private set
     var autoFinishActive by mutableStateOf(false)
         private set
     private var autoFinishJob: Job? = null
+    private var prefillJob: Job? = null
 
     init {
-        autoSolveDurationMinutes = sessionManager.getCdzRaw(KEY_AUTO_SOLVE_DURATION_MIN)
-            ?.toIntOrNull()?.coerceIn(0, 60) ?: 0
+        autoSolveDurationMinutes = sessionManager.aiGradualCdzMinutes.coerceIn(0, 60)
+        aiGradualInsert = sessionManager.aiGradualCdzInsert
         openChallenge()
     }
 
     fun setAutoSolveDuration(minutes: Int) {
         val clamped = minutes.coerceIn(0, 60)
         autoSolveDurationMinutes = clamped
-        sessionManager.putCdzRaw(KEY_AUTO_SOLVE_DURATION_MIN, clamped.toString())
+        sessionManager.aiGradualCdzMinutes = clamped
     }
 
     fun answerOf(taskId: Long): JsonObject = draft[taskId] ?: emptyJsonObject()
@@ -255,43 +277,82 @@ class CdzSolveViewModel(
         viewModelScope.launch {
             busy = true
             try {
-                val attempt = if (refreshLaunchUrl != null) {
+                var rawAttempt: JsonObject? = null
+                if (refreshLaunchUrl != null) {
                     try {
-                        api.startAttempt(challenge, allowEmptyFallback = false)
+                        rawAttempt = api.startAttempt(challenge, allowEmptyFallback = false)
                     } catch (linkErr: CdzInvalidLaunchLinkException) {
-                        val freshUrl = runCatching { refreshLaunchUrl.invoke() }.getOrNull()
-                        val freshClient = freshUrl
-                            ?.takeIf { it.isNotBlank() }
-                            ?.let { url ->
-                                runCatching {
-                                    CdzSolveClient.create(sessionManager, url).also {
+                        RegionDiagnosticsLog.log(
+                            "CDZ_SOLVE",
+                            "beginAttempt: link rejected on first try ($challenge): ${linkErr.message?.take(160)}"
+                        )
+                        for (refreshIndex in 0 until 2) {
+                            val freshUrl = runCatching { refreshLaunchUrl.invoke() }.getOrNull()
+                            RegionDiagnosticsLog.log(
+                                "CDZ_SOLVE",
+                                "beginAttempt: refresh #${refreshIndex + 1} -> ${if (freshUrl.isNullOrBlank()) "empty" else "ok"}"
+                            )
+                            if (!freshUrl.isNullOrBlank()) {
+                                val freshClient = runCatching {
+                                    CdzSolveClient.create(sessionManager, freshUrl).also {
                                         it.ensureSession()
                                     }
                                 }.getOrNull()
+                                if (freshClient != null) {
+                                    val freshId = CdzSolveClient.challengeOf(freshClient.pageUrl) ?: challenge
+                                    activeStartUrl = freshUrl
+                                    client = freshClient
+                                    challenge = freshId
+                                    try {
+                                        rawAttempt = freshClient.startAttempt(freshId, allowEmptyFallback = true)
+                                    } catch (retryErr: CdzInvalidLaunchLinkException) {
+                                        RegionDiagnosticsLog.log(
+                                            "CDZ_SOLVE",
+                                            "beginAttempt: refreshed link rejected (try ${refreshIndex + 1}): ${retryErr.message?.take(160)}"
+                                        )
+                                    }
+                                    if (rawAttempt != null) break
+                                }
                             }
-                        if (freshClient != null && freshUrl != null) {
-                            val freshId = CdzSolveClient.challengeOf(freshClient.pageUrl) ?: challenge
-                            activeStartUrl = freshUrl
-                            client = freshClient
-                            challenge = freshId
-                            freshClient.startAttempt(freshId, allowEmptyFallback = true)
-                        } else {
-                            api.startAttempt(challenge, allowEmptyFallback = true)
+                            if (refreshIndex == 1 && rawAttempt == null) {
+                                val currentApi = client ?: api
+                                runCatching {
+                                    rawAttempt = currentApi.startAttempt(challenge, allowEmptyFallback = true)
+                                }
+                            }
                         }
                     }
+                    if (rawAttempt == null) {
+                        throw CdzInvalidLaunchLinkException(
+                            "Ссылка для запуска ЦДЗ не принята сервером (HTTP 422). " +
+                                "Обновите страницу домашнего задания и попробуйте снова " +
+                                "или откройте тест во встроенном браузере."
+                        )
+                    }
                 } else {
-                    api.startAttempt(challenge, allowEmptyFallback = true)
+                    rawAttempt = api.startAttempt(challenge, allowEmptyFallback = true)
                 }
-                attemptId = attempt.optLong("challenge_attempt_id")
-                attemptStartedAt = attempt.optString("challenge_attempt_started_at")
-                val parsed = parseTasks(attempt)
+                val attempt = rawAttempt
+                    ?: throw CdzSolveException("Пустой ответ сервера при запуске попытки.")
+                val (parsedAttemptId, parsedStartedAt, parsed) = withContext(Dispatchers.Default) {
+                    Triple(
+                        attempt.optLong("challenge_attempt_id"),
+                        attempt.optString("challenge_attempt_started_at"),
+                        parseTasks(attempt),
+                    )
+                }
                 if (parsed.isEmpty()) throw CdzSolveException("В попытке нет заданий.")
+                val targetDraftKey = draftKey(parsedAttemptId)
+                val (restoredDraft, restoredSaved) = loadDraftData(parsed, targetDraftKey)
+                attemptId = parsedAttemptId
+                attemptStartedAt = parsedStartedAt
                 tasks = parsed
                 current = 0
-                restoreDraft()
+                draft = restoredDraft
+                saved = restoredSaved
                 phase = CdzPhase.Game
-                val startedAttemptId = attemptId
-                viewModelScope.launch { prefillFromPreviousAttempts(parsed, startedAttemptId) }
+                prefillJob?.cancel()
+                prefillJob = viewModelScope.launch { prefillFromPreviousAttempts(parsed, parsedAttemptId) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -354,10 +415,13 @@ class CdzSolveViewModel(
         viewModelScope.launch {
             busy = true
             try {
-                if (fiz != null) {
-                    fiz.sendAnswer(task.id, answer)
-                } else {
-                    api!!.sendAnswer(task.id, attemptId, answer)
+                when {
+                    fiz != null -> fiz.sendAnswer(task.id, answer)
+                    api != null -> api.sendAnswer(task.id, attemptId, answer)
+                    else -> {
+                        message = "Клиент ЦДЗ ещё не инициализирован."
+                        return@launch
+                    }
                 }
                 saved = saved + task.id
                 persistDraft()
@@ -425,22 +489,29 @@ class CdzSolveViewModel(
             val entries = parsed.answersByTaskId.entries.toList()
             val totalToSend = entries.size
             entries.forEachIndexed { idx, (taskId, answerJson) ->
+                val num = taskNumberById[taskId] ?: (idx + 1)
                 if (delayPerTaskSec > 0) {
+                    val taskIndex = (taskNumberById[taskId] ?: 1) - 1
+                    if (taskIndex in tasks.indices) current = taskIndex
                     val baseSec = if (idx == 0) (delayPerTaskSec / 2).coerceIn(4, 10) else delayPerTaskSec
                     val jitter = (baseSec * 0.25).toInt().coerceAtLeast(1)
                     val waitSec = (baseSec + Random.nextInt(-jitter, jitter + 1)).coerceAtLeast(3)
                     for (rem in waitSec downTo 1) {
-                        delayedSendStatus = "Задание ${idx + 1} из $totalToSend · отправка через ${rem}с"
+                        delayedSendStatus = "Задание $num из ${tasks.size} · отправка через ${rem}с"
                         delay(1000L)
                     }
                     delayedSendStatus = "Сохранение ${idx + 1} из $totalToSend..."
                 }
                 updatedDraft[taskId] = answerJson
+                if (delayPerTaskSec > 0) {
+                    draft = LinkedHashMap(updatedDraft)
+                    persistDraft()
+                }
                 try {
-                    if (fiz != null) {
-                        fiz.sendAnswer(taskId, answerJson)
-                    } else {
-                        api!!.sendAnswer(taskId, attemptId, answerJson)
+                    when {
+                        fiz != null -> fiz.sendAnswer(taskId, answerJson)
+                        api != null -> api.sendAnswer(taskId, attemptId, answerJson)
+                        else -> throw CdzSolveException("Клиент ЦДЗ ещё не инициализирован.")
                     }
                     updatedSaved += taskId
                     savedCount++
@@ -448,8 +519,12 @@ class CdzSolveViewModel(
                     throw cancelled
                 } catch (failure: Exception) {
                     updatedSaved -= taskId
-                    val num = taskNumberById[taskId] ?: taskId
                     warnings += "Задание $num: не удалось сохранить (${failure.message ?: "ошибка сети"})"
+                }
+                if (delayPerTaskSec > 0) {
+                    draft = LinkedHashMap(updatedDraft)
+                    saved = updatedSaved.toSet()
+                    persistDraft()
                 }
             }
             draft = updatedDraft
@@ -538,6 +613,7 @@ class CdzSolveViewModel(
 
     override fun onCleared() {
         autoFinishJob?.cancel()
+        prefillJob?.cancel()
         super.onCleared()
     }
 
@@ -596,7 +672,11 @@ class CdzSolveViewModel(
                     )
                     return@launch
                 }
-                api!!.completeAttempt(challenge)
+                val solveApi = api ?: run {
+                    message = "Клиент ЦДЗ ещё не инициализирован."
+                    return@launch
+                }
+                solveApi.completeAttempt(challenge)
                 storeLocalAttempt(
                     buildJsonObject {
                         put("attempt_id", attemptId)
@@ -610,7 +690,7 @@ class CdzSolveViewModel(
                 attemptCount = maxOf(attemptCount, readLocalAttempts().size)
                 lastAttemptId = null
                 val raw = try {
-                    api.attemptResult(challenge, attemptId)
+                    solveApi.attemptResult(challenge, attemptId)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -793,37 +873,49 @@ class CdzSolveViewModel(
             )
         }
 
-    private fun draftKey(): String =
-        "cdz_draft_${scopeKey()}_${challenge}_$attemptId"
+    private fun draftKey(targetAttemptId: Long = attemptId): String =
+        "cdz_draft_${scopeKey()}_${challenge}_$targetAttemptId"
 
-    private fun restoreDraft() {
-        val raw = sessionManager.getCdzRaw(draftKey()).orEmpty()
-        val local = if (raw.isBlank()) {
-            emptyJsonObject()
-        } else {
-            runCatching { meshJson.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: emptyJsonObject()
+    private suspend fun loadDraftData(
+        taskList: List<CdzTask>,
+        key: String,
+    ): Pair<Map<Long, JsonObject>, Set<Long>> {
+        val (raw, rawSaved) = withContext(Dispatchers.IO) {
+            sessionManager.getCdzRaw(key).orEmpty() to sessionManager.getCdzRaw("${key}_saved")
         }
-        val localSaved = sessionManager.getCdzRaw("${draftKey()}_saved")
-            .orEmpty()
-            .split(',')
-            .mapNotNull { it.toLongOrNull() }
-            .toSet()
+        return withContext(Dispatchers.Default) {
+            val local = if (raw.isBlank()) {
+                emptyJsonObject()
+            } else {
+                runCatching { meshJson.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: emptyJsonObject()
+            }
+            val localSaved = rawSaved
+                .orEmpty()
+                .split(',')
+                .mapNotNull { it.toLongOrNull() }
+                .toSet()
 
-        val answers = LinkedHashMap<Long, JsonObject>()
-        val savedIds = linkedSetOf<Long>()
-        tasks.forEach { task ->
-            val localAnswer = local.optJSONObject(task.id.toString())
-            when {
-                localAnswer != null -> {
-                    answers[task.id] = localAnswer
-                    if (task.id in localSaved) savedIds += task.id
-                }
-                task.serverAnswer != null -> {
-                    answers[task.id] = task.serverAnswer
-                    savedIds += task.id
+            val answers = LinkedHashMap<Long, JsonObject>()
+            val savedIds = linkedSetOf<Long>()
+            taskList.forEach { task ->
+                val localAnswer = local.optJSONObject(task.id.toString())
+                when {
+                    localAnswer != null -> {
+                        answers[task.id] = localAnswer
+                        if (task.id in localSaved) savedIds += task.id
+                    }
+                    task.serverAnswer != null -> {
+                        answers[task.id] = task.serverAnswer
+                        savedIds += task.id
+                    }
                 }
             }
+            answers to savedIds
         }
+    }
+
+    private suspend fun restoreDraft() {
+        val (answers, savedIds) = loadDraftData(tasks, draftKey())
         draft = answers
         saved = savedIds
     }
@@ -837,7 +929,6 @@ class CdzSolveViewModel(
     }
 
     companion object {
-        private const val KEY_AUTO_SOLVE_DURATION_MIN = "cdz_auto_solve_duration_min"
     }
 }
 

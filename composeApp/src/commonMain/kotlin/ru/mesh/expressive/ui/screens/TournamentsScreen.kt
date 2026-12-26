@@ -77,7 +77,7 @@ import ru.mesh.expressive.ui.components.ExpressiveEmptyState
 import ru.mesh.expressive.ui.components.ExpressiveIconButton
 import ru.mesh.expressive.ui.components.ExpressivePullToRefreshBox
 import ru.mesh.expressive.ui.components.M3CircularWavyLoader
-import ru.mesh.expressive.ui.components.M3ConnectedButtonGroup
+import ru.mesh.expressive.ui.components.M3ExpandingIconToolbar
 import ru.mesh.expressive.ui.components.cardBackdropBlur
 import ru.mesh.expressive.ui.theme.ExpressiveCardShape
 import ru.mesh.expressive.ui.theme.MeshExpressiveTheme
@@ -260,13 +260,10 @@ fun TournamentsListContent(
             }
 
             item {
-                M3ConnectedButtonGroup(
+                M3ExpandingIconToolbar(
                     items = TournamentsFilterMode.entries,
                     selectedItem = filterMode,
-                    onItemSelected = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        filterMode = it
-                    },
+                    onItemSelected = { filterMode = it },
                     label = { mode ->
                         val count = when (mode) {
                             TournamentsFilterMode.ACTIVE -> activeList.size
@@ -274,7 +271,13 @@ fun TournamentsListContent(
                         }
                         if (count > 0) "${mode.label} ($count)" else mode.label
                     },
-                    scrollable = false
+                    icon = { mode ->
+                        when (mode) {
+                            TournamentsFilterMode.ACTIVE -> Icons.Rounded.PlayArrow
+                            TournamentsFilterMode.COMPLETED -> Icons.Rounded.CheckCircle
+                        }
+                    },
+                    expandAllIfFits = true
                 )
             }
 
@@ -626,15 +629,18 @@ private fun TournamentDetailContent(
             }
 
             item {
-                M3ConnectedButtonGroup(
+                M3ExpandingIconToolbar(
                     items = TournamentDetailTab.entries,
                     selectedItem = activeTab,
-                    onItemSelected = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        activeTab = it
-                    },
+                    onItemSelected = { activeTab = it },
                     label = { it.label },
-                    scrollable = false
+                    icon = { tab ->
+                        when (tab) {
+                            TournamentDetailTab.OVERVIEW -> Icons.Rounded.Info
+                            TournamentDetailTab.RATING -> Icons.Rounded.EmojiEvents
+                        }
+                    },
+                    expandAllIfFits = true
                 )
             }
 

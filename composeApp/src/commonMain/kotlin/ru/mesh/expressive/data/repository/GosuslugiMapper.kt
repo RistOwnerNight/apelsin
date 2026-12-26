@@ -18,7 +18,6 @@ import ru.mesh.expressive.data.model.HomeworkItem
 import ru.mesh.expressive.data.model.LessonMaterialItem
 import ru.mesh.expressive.data.model.LessonScheduleItem
 import ru.mesh.expressive.data.model.MarkItem
-import ru.mesh.expressive.data.model.MarkScale
 import ru.mesh.expressive.data.model.MissedLessonItem
 import ru.mesh.expressive.data.model.PeriodScheduleItemDTO
 import ru.mesh.expressive.data.model.PortfolioAchievementItem
@@ -603,8 +602,7 @@ object GosuslugiMapper {
             val subjPeriodItems = periodItemsBySubject[subject].orEmpty()
             val subjYear = yearBySubject[subject]
 
-            val computedAvg = MarkScale.average(subjMarks, weighted = true).value
-            val avg = if (computedAvg > 0.0) computedAvg else (statBySubject[subject] ?: 0.0)
+            val avg = statBySubject[subject] ?: 0.0
 
             val periods = subjPeriodItems.sortedBy { it.periodNum ?: 0 }.map { p ->
                 val start = extractDate(p.periodStartDate)
@@ -620,12 +618,7 @@ object GosuslugiMapper {
                         dateMatches
                     }
                 }
-                val pLocal = MarkScale.average(pMarks, weighted = true)
-                val pAvg = if (pLocal.hasValue) {
-                    pLocal.value
-                } else {
-                    p.recentPlan?.replace(',', '.')?.toDoubleOrNull() ?: 0.0
-                }
+                val pAvg = p.recentPlan?.replace(',', '.')?.toDoubleOrNull() ?: 0.0
 
                 val num = p.periodNum ?: 1
                 val title = p.periodTypeValue?.takeIf { it.isNotBlank() }?.let { "$num $it" } ?: "$num четверть"

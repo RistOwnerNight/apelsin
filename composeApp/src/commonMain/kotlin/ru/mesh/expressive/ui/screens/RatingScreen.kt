@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -13,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.*
@@ -30,9 +30,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import ru.mesh.expressive.data.model.PrivacyMaskCategory
+import ru.mesh.expressive.data.model.SubjectSummary
 import ru.mesh.expressive.ui.components.ExpressiveEmptyState
 import ru.mesh.expressive.ui.components.ExpressivePullToRefreshBox
-import ru.mesh.expressive.ui.components.M3ConnectedButtonGroup
+import ru.mesh.expressive.ui.components.M3SplitFilterButton
 import ru.mesh.expressive.ui.components.privacyCategoryBlur
 import ru.mesh.expressive.ui.theme.*
 import ru.mesh.expressive.ui.viewmodel.MeshMainViewModel
@@ -145,9 +146,9 @@ fun RatingScreen(viewModel: MeshMainViewModel) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = if (selectedRatingSubjectId != null) {
-                                        "Рейтинг по предмету • ${ratingPeriodMode.title}"
+                                        "Рейтинг по предмету"
                                     } else {
-                                        "Рейтинг учащегося • ${ratingPeriodMode.title}"
+                                        "Рейтинг учащегося"
                                     },
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
@@ -234,21 +235,15 @@ fun RatingScreen(viewModel: MeshMainViewModel) {
                 }
             }
 
-            // 1.5. Rating Period Selector (Год / Полугодие / Месяц)
-            item {
-                M3ConnectedButtonGroup(
-                    items = RatingPeriodMode.entries,
-                    selectedItem = ratingPeriodMode,
-                    onItemSelected = { viewModel.selectRatingPeriodMode(it) },
-                    label = { it.title },
-                    scrollable = false,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
             // 2. Subject Filter Row
             if (subjectSummaries.isNotEmpty()) {
                 item {
+                    val subjectOptions = remember(subjectSummaries) {
+                        listOf<SubjectSummary?>(null) + subjectSummaries
+                    }
+                    val selectedSubjectOption = subjectOptions.firstOrNull {
+                        it != null && it.subjectId > 0L && it.subjectId == selectedRatingSubjectId
+                    }
                     Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
                         Text(
                             text = "Фильтр по предмету",
@@ -257,30 +252,17 @@ fun RatingScreen(viewModel: MeshMainViewModel) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(bottom = 6.dp)
                         )
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        M3SplitFilterButton(
+                            items = subjectOptions,
+                            selectedItem = selectedSubjectOption,
+                            onItemSelected = { opt -> viewModel.selectRatingSubject(opt?.subjectId) },
+                            label = { it?.subject ?: "Все предметы" },
+                            leadingIcon = Icons.Rounded.FilterList,
+                            isActiveFilter = selectedRatingSubjectId != null,
+                            onReset = { viewModel.selectRatingSubject(null) },
+                            trailingInfo = if (selectedRatingSubjectId == null) "${subjectSummaries.size} предм." else null,
                             modifier = Modifier.fillMaxWidth()
-                        ) {
-                            item {
-                                FilterChip(
-                                    selected = selectedRatingSubjectId == null,
-                                    onClick = { viewModel.selectRatingSubject(null) },
-                                    label = { Text("Все предметы") },
-                                    shape = PillShape
-                                )
-                            }
-                            itemsIndexed(
-                                subjectSummaries,
-                                key = { idx, subj -> "${idx}_${subj.subjectId}_${subj.subject}" }
-                            ) { _, subj ->
-                                FilterChip(
-                                    selected = subj.subjectId > 0L && selectedRatingSubjectId == subj.subjectId,
-                                    onClick = { viewModel.selectRatingSubject(subj.subjectId) },
-                                    label = { Text(subj.subject) },
-                                    shape = PillShape
-                                )
-                            }
-                        }
+                        )
                     }
                 }
             }

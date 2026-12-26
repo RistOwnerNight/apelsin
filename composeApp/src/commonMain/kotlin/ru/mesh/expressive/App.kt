@@ -50,6 +50,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.ui.tooling.preview.Preview
@@ -202,9 +205,32 @@ fun MeshMainApp(
     onToggleMonet: (Boolean) -> Unit
 ) {
     val currentTab by viewModel.currentTab.collectAsState()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> viewModel.setAppInForeground(true)
+                Lifecycle.Event.ON_RESUME -> viewModel.onAppForegrounded()
+                Lifecycle.Event.ON_STOP -> viewModel.setAppInForeground(false)
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val isGiftSendActive by viewModel.isGiftSendActive.collectAsState()
+    val isYearWrappedActive by viewModel.isYearWrappedActive.collectAsState()
+    val yearWrappedUiState by viewModel.yearWrappedUiState.collectAsState()
+    val yearWrappedAnchorRef = remember { arrayOfNulls<Rect>(1) }
+    var yearWrappedAnchorRect by remember { mutableStateOf<Rect?>(null) }
+    LaunchedEffect(isYearWrappedActive) {
+        if (isYearWrappedActive) {
+            yearWrappedAnchorRect = yearWrappedAnchorRef[0]
+        }
+    }
     val calculatorSubject by viewModel.calculatorSubject.collectAsState()
     val isCalculatorActive = calculatorSubject != null
+    val hasModalScreen = isCalculatorActive || isGiftSendActive || isYearWrappedActive
     val showOnboardingGuide by viewModel.showOnboardingGuide.collectAsState()
     val isTokenRefreshing by viewModel.isTokenRefreshing.collectAsState()
     val isTokenRefreshOverlayDismissed by viewModel.isTokenRefreshOverlayDismissed.collectAsState()
@@ -315,11 +341,12 @@ fun MeshMainApp(
     }
 
     PlatformBackHandler(
-        enabled = !isSearchOpen && !(isDesktop && searchQuery.isNotEmpty()) && !isDashboardEditMode && (drawerState.isOpen || topMenuState.isOpen || isGiftSendActive || isCalculatorActive || canNavigateBack)
+        enabled = !isSearchOpen && !(isDesktop && searchQuery.isNotEmpty()) && !isDashboardEditMode && (drawerState.isOpen || topMenuState.isOpen || isGiftSendActive || isCalculatorActive || isYearWrappedActive || canNavigateBack)
     ) {
         when {
             drawerState.isOpen -> coroutineScope.launch { drawerState.close() }
             topMenuState.isOpen -> coroutineScope.launch { topMenuState.close() }
+            isYearWrappedActive -> viewModel.closeYearWrapped()
             isCalculatorActive -> viewModel.closeMarkCalculator()
             isGiftSendActive -> viewModel.closeGiftSend()
             else -> viewModel.navigateBack()
@@ -535,16 +562,17 @@ fun MeshMainApp(
                     ) {
                         Spacer(modifier = Modifier.height(16.dp))
 
-                        Card(
+                        // Profile Header Card (M3 Expressive concentric inside 28dp drawer sheet)
+                        Surface(
+                            onClick = {
+                                viewModel.selectTab(MainTab.SETTINGS)
+                                if (!isWideDesktop) coroutineScope.launch { drawerState.close() }
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp)
-                                .clickable {
-                                    viewModel.selectTab(MainTab.SETTINGS)
-                                    if (!isWideDesktop) coroutineScope.launch { drawerState.close() }
-                                },
-                            shape = ExpressiveCardShape,
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh
                         ) {
                             Row(
                                 modifier = Modifier.padding(16.dp),
@@ -624,15 +652,15 @@ fun MeshMainApp(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
 
                         if (filteredCollegeServices.isNotEmpty()) {
                             Text(
-                                text = "КОЛЛЕДЖ",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(start = 24.dp, top = 8.dp, bottom = 4.dp)
+                                text = "Колледж",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 28.dp, top = 12.dp, bottom = 6.dp)
                             )
                             filteredCollegeServices.forEach { entry ->
                                 DrawerMenuItem(
@@ -648,16 +676,19 @@ fun MeshMainApp(
                                     }
                                 )
                             }
-                            Spacer(modifier = Modifier.height(8.dp))
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                            )
                         }
 
                         if (filteredSchoolServices.isNotEmpty()) {
                             Text(
-                                text = "ШКОЛЬНЫЕ СЕРВИСЫ",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(start = 24.dp, top = 8.dp, bottom = 4.dp)
+                                text = "Школьные сервисы",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 28.dp, top = 8.dp, bottom = 6.dp)
                             )
                             filteredSchoolServices.forEach { entry ->
                                 DrawerMenuItem(
@@ -673,16 +704,19 @@ fun MeshMainApp(
                                     }
                                 )
                             }
-                            Spacer(modifier = Modifier.height(8.dp))
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                            )
                         }
 
                         if (filteredAchievementServices.isNotEmpty()) {
                             Text(
-                                text = "АКТИВНОСТЬ И НАГРАДЫ",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(start = 24.dp, top = 8.dp, bottom = 4.dp)
+                                text = "Активность и награды",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 28.dp, top = 8.dp, bottom = 6.dp)
                             )
                             filteredAchievementServices.forEach { entry ->
                                 DrawerMenuItem(
@@ -698,18 +732,18 @@ fun MeshMainApp(
                                     }
                                 )
                             }
-                            Spacer(modifier = Modifier.height(12.dp))
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                            )
                         }
 
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
-                        Spacer(modifier = Modifier.height(4.dp))
-
                         Text(
-                            text = "СИСТЕМА",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 24.dp, top = 8.dp, bottom = 4.dp)
+                            text = "Система",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 28.dp, top = 8.dp, bottom = 6.dp)
                         )
                         filteredSystemServices.forEach { entry ->
                             DrawerMenuItem(
@@ -781,8 +815,19 @@ fun MeshMainApp(
             }
         }
 
+        val baseAlphaForOpaqueModal by animateFloatAsState(
+            targetValue = if (isCalculatorActive || isGiftSendActive) 0f else 1f,
+            animationSpec = spring(dampingRatio = 1f, stiffness = 600f),
+            label = "base_modal_alpha"
+        )
         val mainScaffoldContent: @Composable () -> Unit = {
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = if (isCalculatorActive || isGiftSendActive) {
+                    Modifier.fillMaxSize().graphicsLayer { alpha = baseAlphaForOpaqueModal }
+                } else {
+                    Modifier.fillMaxSize()
+                }
+            ) {
                 Scaffold(
                     snackbarHost = {
                         SnackbarHost(
@@ -801,7 +846,6 @@ fun MeshMainApp(
                                 if (isTopMenu) topMenuState.currentHeightPx else 0f
                             }
                             val headerContainerColor = MaterialTheme.colorScheme.surfaceContainer
-                            val hasModalScreen = isCalculatorActive || isGiftSendActive
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1092,7 +1136,12 @@ fun MeshMainApp(
                                             tab = pageTab,
                                             viewModel = viewModel,
                                             isMonetEnabled = isMonetEnabled,
-                                            onToggleMonet = onToggleMonet
+                                            onToggleMonet = onToggleMonet,
+                                            onYearWrappedAnchorChanged = { rect ->
+                                                if (!isYearWrappedActive) {
+                                                    yearWrappedAnchorRef[0] = rect
+                                                }
+                                            }
                                         )
                                     }
                                 }
@@ -1109,7 +1158,12 @@ fun MeshMainApp(
                                         tab = tab,
                                         viewModel = viewModel,
                                         isMonetEnabled = isMonetEnabled,
-                                        onToggleMonet = onToggleMonet
+                                        onToggleMonet = onToggleMonet,
+                                        onYearWrappedAnchorChanged = { rect ->
+                                            if (!isYearWrappedActive) {
+                                                yearWrappedAnchorRef[0] = rect
+                                            }
+                                        }
                                     )
                                 }
                             }
@@ -1322,6 +1376,7 @@ fun MeshMainApp(
                 canNavigateBack ||
                 isCalculatorActive ||
                 isGiftSendActive ||
+                isYearWrappedActive ||
                 isDashboardEditMode
 
             Row(
@@ -1440,7 +1495,12 @@ fun MeshMainApp(
                                         tab = tab,
                                         viewModel = viewModel,
                                         isMonetEnabled = isMonetEnabled,
-                                        onToggleMonet = onToggleMonet
+                                        onToggleMonet = onToggleMonet,
+                                        onYearWrappedAnchorChanged = { rect ->
+                                            if (!isYearWrappedActive) {
+                                                yearWrappedAnchorRef[0] = rect
+                                            }
+                                        }
                                     )
                                 }
                             }
@@ -1517,6 +1577,19 @@ fun MeshMainApp(
             )
         ) {
             GiftSendScreen(viewModel = viewModel)
+        }
+
+        ru.mesh.expressive.feature.wrapped.YearWrappedLauncherOverlay(
+            visible = isYearWrappedActive,
+            anchorRect = if (isYearWrappedActive) (yearWrappedAnchorRef[0] ?: yearWrappedAnchorRect) else yearWrappedAnchorRect,
+            year = ru.mesh.expressive.feature.wrapped.YearWrappedAvailability.targetCalendarYear(),
+            predictiveBackProgress = 0f
+        ) {
+            ru.mesh.expressive.feature.wrapped.YearWrappedScreen(
+                uiState = yearWrappedUiState,
+                onRetry = { viewModel.retryYearWrapped() },
+                onClose = { viewModel.closeYearWrapped() }
+            )
         }
 
         if (isTopMenu && currentTab != MainTab.AUTH) {
@@ -1698,12 +1771,14 @@ private fun TabScreenContent(
     tab: MainTab,
     viewModel: MeshMainViewModel,
     isMonetEnabled: Boolean,
-    onToggleMonet: (Boolean) -> Unit
+    onToggleMonet: (Boolean) -> Unit,
+    onYearWrappedAnchorChanged: (Rect) -> Unit = {}
 ) {
     when (tab) {
         MainTab.DASHBOARD -> DashboardScreen(
             viewModel = viewModel,
-            onNavigate = { viewModel.selectTab(it) }
+            onNavigate = { viewModel.selectTab(it) },
+            onYearWrappedAnchorChanged = onYearWrappedAnchorChanged
         )
         MainTab.SCHEDULE -> ScheduleScreen(viewModel = viewModel)
         MainTab.HOMEWORK -> HomeworkScreen(viewModel = viewModel)
@@ -1747,32 +1822,45 @@ fun DrawerMenuItem(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    NavigationDrawerItem(
-        icon = {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        },
-        label = {
-            Text(
-                text = label,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1
-            )
-        },
-        selected = isSelected,
-        onClick = onClick,
-        modifier = modifier.padding(horizontal = 12.dp, vertical = 2.dp),
-        shape = PillShape,
-        colors = NavigationDrawerItemDefaults.colors(
-            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer
+    // M3 Navigation Drawer spec: CircleShape, height 52dp, secondaryContainer / onSecondaryContainer
+    val containerColor = if (isSelected) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        Color.Transparent
+    }
+    val contentColor = if (isSelected) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 1.dp)
+            .height(52.dp)
+            .clip(CircleShape)
+            .background(containerColor, CircleShape)
+            .clickable(onClick = onClick)
+            .padding(start = 16.dp, end = 24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(24.dp)
         )
-    )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+    }
 }
 
 @Composable

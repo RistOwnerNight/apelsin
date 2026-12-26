@@ -88,7 +88,7 @@ import ru.mesh.expressive.data.model.CircleServiceClass
 import ru.mesh.expressive.data.model.CircleSlot
 import ru.mesh.expressive.ui.components.ExpressiveEmptyState
 import ru.mesh.expressive.ui.components.ExpressivePullToRefreshBox
-import ru.mesh.expressive.ui.components.M3ConnectedButtonGroup
+import ru.mesh.expressive.ui.components.M3SplitFilterButton
 import ru.mesh.expressive.ui.platform.showPlatformToast
 import ru.mesh.expressive.ui.theme.ExpressiveBottomSheetShape
 import ru.mesh.expressive.ui.theme.ExpressiveCardShape
@@ -387,19 +387,17 @@ fun CirclesContent(
             }
 
             item(key = "circles_filters") {
-                Box(
+                M3SplitFilterButton(
+                    items = filters,
+                    selectedItem = filter,
+                    onItemSelected = { filter = it },
+                    label = { it },
+                    isActiveFilter = filter != "Все",
+                    onReset = { filter = "Все" },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    M3ConnectedButtonGroup(
-                        items = filters,
-                        selectedItem = filter,
-                        onItemSelected = { filter = it },
-                        label = { it }
-                    )
-                }
+                        .padding(bottom = 10.dp)
+                )
             }
 
             if (isSearching) {

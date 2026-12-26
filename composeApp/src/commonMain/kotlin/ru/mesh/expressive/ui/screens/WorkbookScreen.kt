@@ -1,8 +1,9 @@
 package ru.mesh.expressive.ui.screens
 
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -96,7 +98,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -132,7 +136,8 @@ import ru.mesh.expressive.data.model.WorkbookWorkType
 import ru.mesh.expressive.ui.components.ExpressiveEmptyState
 import ru.mesh.expressive.ui.components.ExpressiveIconButton
 import ru.mesh.expressive.ui.components.ExpressivePullToRefreshBox
-import ru.mesh.expressive.ui.components.M3ConnectedButtonGroup
+import ru.mesh.expressive.ui.components.M3ExpandingIconToolbar
+import ru.mesh.expressive.ui.components.M3SplitFilterButton
 import ru.mesh.expressive.ui.components.M3WavyProgressIndicator
 import ru.mesh.expressive.ui.components.PlatformFileDownloader
 import ru.mesh.expressive.ui.components.formatMarkBadgeText
@@ -538,8 +543,7 @@ internal fun WorkbookScreenContent(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp)
-                .animateContentSize(animationSpec = spring(dampingRatio = 0.9f, stiffness = 700f)),
+                .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
             contentPadding = PaddingValues(top = 14.dp, bottom = ru.mesh.expressive.ui.platform.platformContentBottomPadding())
         ) {
@@ -588,7 +592,7 @@ internal fun WorkbookScreenContent(
             }
 
             item(key = "workbook_mode_switcher") {
-                M3ConnectedButtonGroup(
+                M3ExpandingIconToolbar(
                     items = WorkbookViewMode.entries,
                     selectedItem = viewMode,
                     onItemSelected = onViewModeChange,
@@ -599,7 +603,7 @@ internal fun WorkbookScreenContent(
                             WorkbookViewMode.BY_SUBJECT -> Icons.Rounded.MenuBook
                         }
                     },
-                    scrollable = false,
+                    expandAllIfFits = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = if (visibleActiveLessons.isNotEmpty()) 10.dp else 0.dp, bottom = 12.dp)
@@ -669,12 +673,12 @@ internal fun WorkbookScreenContent(
                                 ?: state.periods.first()
                             Column(modifier = Modifier.padding(bottom = 12.dp)) {
                                 WorkbookSectionLabel(title = "УЧЕБНЫЙ ПЕРИОД")
-                                M3ConnectedButtonGroup(
+                                M3SplitFilterButton(
                                     items = state.periods,
                                     selectedItem = activePeriod,
                                     onItemSelected = { onSelectPeriod(it.id) },
                                     label = { it.name },
-                                    scrollable = true,
+                                    leadingIcon = Icons.Rounded.CalendarMonth,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
@@ -873,10 +877,10 @@ private fun WorkbookActiveLessonCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            M3WavyProgressIndicator(
+            WorkbookLinearProgressBar(
                 progress = lesson.remainingProgress(nowMs),
                 color = badgeFg,
-                isAnimated = status != WorkbookTimerStatus.EXPIRED
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -1855,6 +1859,61 @@ private fun WorkbookLoadingCard(text: String) {
     }
 }
 
+/**
+ * Flat Material 3 Expressive linear progress bar (4dp rounded track, 4dp gap, stop dot)
+ */
+@Composable
+private fun WorkbookLinearProgressBar(
+    progress: Float,
+    color: Color,
+    trackColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = spring(dampingRatio = 0.9f, stiffness = 400f),
+        label = "workbookLinearProgress"
+    )
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(6.dp)
+    ) {
+        val trackH = 4.dp.toPx()
+        val y = (size.height - trackH) / 2f
+        val r = CornerRadius(trackH / 2f, trackH / 2f)
+        val gap = 4.dp.toPx()
+        val activeW = (size.width * animatedProgress).coerceIn(0f, size.width)
+
+        // Active segment
+        if (activeW > 0.5f) {
+            val drawW = activeW.coerceAtLeast(trackH).coerceAtMost(size.width)
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(0f, y),
+                size = Size(drawW, trackH),
+                cornerRadius = r
+            )
+        }
+
+        // Remaining track with M3 gap + stop indicator dot
+        val trackStart = if (activeW > 0.5f) (activeW.coerceAtLeast(trackH) + gap) else 0f
+        if (trackStart < size.width - trackH) {
+            drawRoundRect(
+                color = trackColor,
+                topLeft = Offset(trackStart, y),
+                size = Size(size.width - trackStart, trackH),
+                cornerRadius = r
+            )
+            drawCircle(
+                color = color,
+                radius = trackH / 2f,
+                center = Offset(size.width - trackH / 2f, size.height / 2f)
+            )
+        }
+    }
+}
+
 @Composable
 private fun WorkbookErrorCard(
     message: String,
@@ -1937,6 +1996,7 @@ internal fun WorkbookWorkDetailContent(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
+            .navigationBarsPadding()
             .padding(horizontal = 20.dp)
             .padding(top = 8.dp, bottom = 28.dp)
     ) {
@@ -2203,6 +2263,7 @@ private fun WorkbookFileEditSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .navigationBarsPadding()
             .padding(horizontal = 20.dp)
             .padding(top = 6.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)

@@ -313,12 +313,20 @@ class GosuslugiAuthManager(
             }
             val saveJson = saveResponse.bodyAsText()
             if (!saveResponse.status.isSuccess()) {
+                ru.mesh.expressive.util.RegionDiagnosticsLog.log(
+                    "EPGU_AUTH",
+                    "saveToken failed: HTTP ${saveResponse.status.value}"
+                )
                 return@withContext Result.failure(
                     IllegalStateException("Ошибка создания сессии Госуслуг (saveToken): HTTP ${saveResponse.status.value} $saveJson")
                 )
             }
 
             val sessionResp = meshJson.decodeFromString<EpguSessionResponse>(saveJson)
+            ru.mesh.expressive.util.RegionDiagnosticsLog.log(
+                "EPGU_AUTH",
+                "saveToken ok: HTTP ${saveResponse.status.value}, sessionLen=${sessionResp.sessionId?.length ?: 0}, accessLen=${sessionResp.accessToken?.length ?: 0}"
+            )
             val sessionId = sessionResp.sessionId
                 ?: return@withContext Result.failure(IllegalStateException("Сервер не вернул sessionId: $saveJson"))
             val effectiveAccessToken = sessionResp.accessToken?.takeIf { it.isNotBlank() }
@@ -383,6 +391,10 @@ class GosuslugiAuthManager(
                 val respJson = response.bodyAsText()
                 if (response.status.isSuccess()) {
                     val parsed = meshJson.decodeFromString<EpguSessionResponse>(respJson)
+                    ru.mesh.expressive.util.RegionDiagnosticsLog.log(
+                        "EPGU_AUTH",
+                        "createSession ok: HTTP ${response.status.value}, sessionLen=${parsed.sessionId?.length ?: 0}, accessLen=${parsed.accessToken?.length ?: 0}"
+                    )
                     val newSessionId = parsed.sessionId
                         ?: return@withLock Result.failure(IllegalStateException("Сервер не вернул новый sessionId"))
                     val newAccessToken = parsed.accessToken?.takeIf { it.isNotBlank() } ?: accessToken
@@ -456,8 +468,18 @@ class GosuslugiAuthManager(
                 contentType(ContentType.Application.Json)
                 setBody(meshJson.encodeToString(saveReq))
             }
-            if (!saveResp.status.isSuccess()) return null
+            if (!saveResp.status.isSuccess()) {
+                ru.mesh.expressive.util.RegionDiagnosticsLog.log(
+                    "EPGU_AUTH",
+                    "refresh saveToken failed: HTTP ${saveResp.status.value}"
+                )
+                return null
+            }
             val parsed = meshJson.decodeFromString<EpguSessionResponse>(saveResp.bodyAsText())
+            ru.mesh.expressive.util.RegionDiagnosticsLog.log(
+                "EPGU_AUTH",
+                "refresh saveToken ok: HTTP ${saveResp.status.value}, sessionLen=${parsed.sessionId?.length ?: 0}, accessLen=${parsed.accessToken?.length ?: 0}"
+            )
             val newSessionId = parsed.sessionId ?: return null
             val newAccess = parsed.accessToken?.takeIf { it.isNotBlank() } ?: esiaTokens.accessToken
             sessionManager.epguSessionId = newSessionId

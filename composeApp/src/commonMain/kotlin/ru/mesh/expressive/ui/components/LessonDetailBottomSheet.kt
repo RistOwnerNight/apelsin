@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -131,36 +132,23 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
 
     if (selectedLesson != null) {
         val lesson = selectedLesson!!
-        val isGlassSheet = LocalBlurredWallpaper.current.bitmap != null
         PlatformModalBottomSheet(
             onDismissRequest = { viewModel.closeLessonDetails() },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
             shape = ExpressiveBottomSheetShape,
-            containerColor = if (isGlassSheet) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f),
-            dragHandle = if (isGlassSheet) null else {
-                {
-                    BottomSheetDefaults.DragHandle(
-                        width = 32.dp,
-                        height = 4.dp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                    )
-                }
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f),
+            dragHandle = {
+                BottomSheetDefaults.DragHandle(
+                    width = 32.dp,
+                    height = 4.dp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                )
             }
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(
-                        if (isGlassSheet) {
-                            Modifier
-                                .cardBackdropBlur(ExpressiveBottomSheetShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.36f))
-                                .padding(top = 18.dp)
-                        } else {
-                            Modifier
-                        }
-                    )
                     .verticalScroll(rememberScrollState())
                     .navigationBarsPadding()
                     .padding(horizontal = 20.dp)
@@ -922,6 +910,7 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                 // If Mark exists or is point, card(s) to view Mark details and class statistics
                 val hasMarkCard = lesson.marks.isNotEmpty() || lesson.mark != null || lesson.isPoint || !lesson.rawMark.isNullOrBlank()
                 if (hasMarkCard) {
+                    val isDark = ru.mesh.expressive.ui.theme.LocalIsDarkTheme.current
                     if (lesson.marks.size > 1) {
                         lesson.marks.forEach { markItem ->
                             Spacer(modifier = Modifier.height(12.dp))
@@ -946,7 +935,11 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                                     },
                                 shape = ExpressiveSheetCardShape,
                                 colors = CardDefaults.cardColors(
-                                    containerColor = if (isPt) ScoreOrangeContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                                    containerColor = if (isPt) {
+                                        if (isDark) ScoreOrangeContainerDark else ScoreOrangeContainerLight
+                                    } else {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 1f)
+                                    }
                                 )
                             ) {
                                 Row(
@@ -1029,7 +1022,11 @@ fun LessonDetailBottomSheet(viewModel: MeshMainViewModel) {
                                 },
                             shape = ExpressiveSheetCardShape,
                             colors = CardDefaults.cardColors(
-                                containerColor = if (isPt) ScoreOrangeContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                                containerColor = if (isPt) {
+                                    if (isDark) ScoreOrangeContainerDark else ScoreOrangeContainerLight
+                                } else {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 1f)
+                                }
                             )
                         ) {
                             Row(
@@ -1415,7 +1412,13 @@ fun MarkDetailBottomSheet(viewModel: MeshMainViewModel) {
                             LazyRow(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                items(resultFiles.size) { index ->
+                                items(
+                                    count = resultFiles.size,
+                                    key = { index ->
+                                        val file = resultFiles[index]
+                                        "${index}_${file.id.orEmpty()}_${file.fileUrl.orEmpty()}"
+                                    }
+                                ) { index ->
                                     val file = resultFiles[index]
                                     val url = file.fileUrl.orEmpty()
                                     val ext = (file.type ?: url.substringAfterLast('.', "")).lowercase()
@@ -1821,7 +1824,9 @@ fun MarkDetailBottomSheet(viewModel: MeshMainViewModel) {
                 } else if (distributions.isNotEmpty()) {
                     // Official class mark distribution (сегментированная группа M3 Expressive)
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        val sortedDist = distributions.sortedByDescending { it.markValue?.five ?: 0 }
+                        val sortedDist = remember(distributions) {
+                            distributions.sortedByDescending { it.markValue?.five ?: 0 }
+                        }
                         sortedDist.forEachIndexed { idx, dist ->
                             val markVal = dist.markValue?.five ?: 0
                             val count = dist.numberOfStudents ?: 0
@@ -1843,7 +1848,9 @@ fun MarkDetailBottomSheet(viewModel: MeshMainViewModel) {
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = expressiveSheetSegmentShape(idx, sortedDist.size),
                                 color = if (isMyGrade) {
-                                    if (isDark) gradeBg.copy(alpha = 0.45f) else gradeBg.copy(alpha = 0.35f)
+                                    gradeBg
+                                        .copy(alpha = if (isDark) 0.45f else 0.35f)
+                                        .compositeOver(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f))
                                 } else {
                                     MaterialTheme.colorScheme.surfaceContainerHigh
                                 }

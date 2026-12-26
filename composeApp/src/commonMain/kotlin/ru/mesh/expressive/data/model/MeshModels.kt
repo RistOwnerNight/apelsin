@@ -23,18 +23,16 @@ private fun checkPointExpired(
     val hasPoint = isPoint || !pointDate.isNullOrBlank() || rawValue?.endsWith(".") == true || rawValue == "."
     if (!hasPoint) return false
     val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
-    val todayStr = today.toString()
     val pDate = pointDate?.substringBefore("T")?.trim()
     if (!pDate.isNullOrBlank()) {
-        return pDate < todayStr
+        val parsed = runCatching { LocalDate.parse(pDate) }.getOrNull()
+            ?: return pDate < today.toString()
+        return parsed < today
     }
     val mDate = date?.substringBefore("T")?.trim()
     if (!mDate.isNullOrBlank()) {
-        val parsed = runCatching { LocalDate.parse(mDate) }.getOrNull()
-        if (parsed != null) {
-            val expDate = parsed.plus(14, DateTimeUnit.DAY)
-            return expDate < today
-        }
+        val parsed = runCatching { LocalDate.parse(mDate) }.getOrNull() ?: return false
+        return parsed.plus(14, DateTimeUnit.DAY) < today
     }
     return false
 }
@@ -779,7 +777,7 @@ data class SubjectSummary(
         }
     }
 
-    fun getEffectiveAverage(showWeighted: Boolean): Double = displayedAverage(showWeighted).value
+    fun getEffectiveAverage(@Suppress("UNUSED_PARAMETER") showWeighted: Boolean): Double = averageMark
 }
 
 /**

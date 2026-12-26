@@ -415,35 +415,54 @@ fun parseOptions(answer: JsonObject): List<CdzOption> {
 /**
  * `content/math` в API — простая LaTeX-подобная запись (`{Na_2S}`, `x^{2}`).
  */
+private val MATH_FRAC_REGEX = Regex("""\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}""")
+private val MATH_SQRT_REGEX = Regex("""\\sqrt\s*\{([^{}]*)\}""")
+private val MATH_WRAPPER_REGEX = Regex(
+    """\\(?:text|textrm|textbf|textit|mathrm|mathbf|mathit|mathsf|mathcal|operatorname|ce|pu|overline|underline|vec|hat|bar|widetilde)\s*\{([^{}]*)\}"""
+)
+private val MATH_WIDE_SPACE_REGEX = Regex("""\\(?:qquad|quad)\b""")
+private val MATH_NOOP_CMD_REGEX = Regex("""\\(?:limits|nolimits|displaystyle|textstyle|scriptstyle|scriptscriptstyle)\b""")
+private val MATH_LR_DOT_REGEX = Regex("""\\(?:left|right)\.""")
+private val MATH_SIZE_CMD_REGEX = Regex("""\\(?:left|right|big|Big|bigg|Bigg)\b""")
+private val MATH_THIN_SPACE_REGEX = Regex("""\\[,;!]""")
+private val MATH_COMMAND_REGEX = Regex("""\\([A-Za-z]+)""")
+private val MATH_COMMAND_AT_REGEX = Regex("""\\[A-Za-z]+""")
+private val MATH_WHITESPACE_REGEX = Regex("""\s+""")
+
 fun parseMathContent(raw: String?, asciiScripts: Boolean = false): String {
     var text = raw?.trim().orEmpty()
     if (text.isBlank()) return ""
 
-    val fraction = Regex("""\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}""")
-    repeat(3) {
-        text = fraction.replace(text) { match ->
-            "${match.groupValues[1]}/${match.groupValues[2]}"
+    if (text.contains('\\')) {
+        repeat(3) {
+            text = MATH_FRAC_REGEX.replace(text) { match ->
+                "${match.groupValues[1]}/${match.groupValues[2]}"
+            }
+        }
+        text = MATH_SQRT_REGEX.replace(text) { "√(${it.groupValues[1]})" }
+        repeat(3) { text = MATH_WRAPPER_REGEX.replace(text) { it.groupValues[1] } }
+
+        text = text
+            .replace(MATH_WIDE_SPACE_REGEX, " ")
+            .replace(MATH_NOOP_CMD_REGEX, "")
+            .replace(MATH_LR_DOT_REGEX, "")
+            .replace(MATH_SIZE_CMD_REGEX, "")
+            .replace(MATH_THIN_SPACE_REGEX, " ")
+            .replace("\\ ", " ")
+        if (text.contains('\\')) {
+            for ((command, symbol) in mathSymbols) {
+                text = text.replace(command, symbol)
+                if (!text.contains('\\')) break
+            }
+        }
+        if (text.contains('\\')) {
+            text = MATH_COMMAND_REGEX.replace(text) { match ->
+                mathSymbols["\\${match.groupValues[1]}"] ?: match.groupValues[1]
+            }
         }
     }
-    text = Regex("""\\sqrt\s*\{([^{}]*)\}""").replace(text) { "√(${it.groupValues[1]})" }
-    val wrapper = Regex(
-        """\\(?:text|textrm|textbf|textit|mathrm|mathbf|mathit|mathsf|mathcal|operatorname|ce|pu|overline|underline|vec|hat|bar|widetilde)\s*\{([^{}]*)\}"""
-    )
-    repeat(3) { text = wrapper.replace(text) { it.groupValues[1] } }
 
-    text = text
-        .replace(Regex("""\\(?:qquad|quad)\b"""), " ")
-        .replace(Regex("""\\(?:limits|nolimits|displaystyle|textstyle|scriptstyle|scriptscriptstyle)\b"""), "")
-        .replace(Regex("""\\(?:left|right)\."""), "")
-        .replace(Regex("""\\(?:left|right|big|Big|bigg|Bigg)\b"""), "")
-        .replace(Regex("""\\[,;!]"""), " ")
-        .replace("\\ ", " ")
-    mathSymbols.forEach { (command, symbol) -> text = text.replace(command, symbol) }
-    text = Regex("""\\([A-Za-z]+)""").replace(text) { match ->
-        mathSymbols["\\${match.groupValues[1]}"] ?: match.groupValues[1]
-    }
-
-    val out = StringBuilder()
+    val out = StringBuilder(text.length)
     var index = 0
     while (index < text.length) {
         val char = text[index]
@@ -461,7 +480,7 @@ fun parseMathContent(raw: String?, asciiScripts: Boolean = false): String {
                 body = parsed.first
                 end = parsed.second
             } else if (next == '\\') {
-                val command = Regex("""^\\[A-Za-z]+""").find(text.substring(index + 1))
+                val command = MATH_COMMAND_AT_REGEX.matchAt(text, index + 1)
                 body = command?.value.orEmpty()
                 end = if (command == null) index + 2 else index + 1 + command.value.length
             } else {
@@ -485,7 +504,7 @@ fun parseMathContent(raw: String?, asciiScripts: Boolean = false): String {
             index++
         }
     }
-    return out.toString().replace(Regex("""\s+"""), " ").trim()
+    return out.toString().replace(MATH_WHITESPACE_REGEX, " ").trim()
 }
 
 private fun readMathGroup(text: String, open: Int): Pair<String, Int> {
@@ -823,24 +842,20 @@ fun parseGridValues(answer: JsonObject?): Map<Pair<Int, Int>, CdzGridValue> {
         if (row < 0 || column < 0) continue
 
         val optionIds = linkedSetOf<String>()
-        cell.optString("option_id").trim()
-            .takeIf { it.isNotBlank() }
-            ?.let(optionIds::add)
+        cell.visibleString("option_id")?.let(optionIds::add)
         cell.optJSONArray("option_ids")?.let { ids ->
             for (idIndex in 0 until ids.size) {
-                ids.optString(idIndex).trim()
-                    .takeIf { it.isNotBlank() }
-                    ?.let(optionIds::add)
+                ids.visibleString(idIndex)?.let(optionIds::add)
             }
         }
         cell.optJSONArray("ids")?.let { ids ->
             for (idIndex in 0 until ids.size) {
-                ids.optString(idIndex).trim()
-                    .takeIf { it.isNotBlank() }
-                    ?.let(optionIds::add)
+                ids.visibleString(idIndex)?.let(optionIds::add)
             }
         }
         val manual = cellText(cell["answer"]).trim()
+            .takeUnless { it.equals("null", ignoreCase = true) }
+            .orEmpty()
         if (optionIds.isEmpty() && manual.isBlank()) continue
         result[row to column] = CdzGridValue(optionIds.toList(), manual)
     }
@@ -1030,8 +1045,8 @@ fun parseInlineChoices(answer: JsonObject): List<CdzInlineChoice> {
     val result = mutableListOf<CdzInlineChoice>()
     for (index in 0 until positions.size) {
         val position = positions.optJSONObject(index) ?: continue
-        val positionId = position.optString("position_id").trim()
-        val textId = position.optString("text_id").trim()
+        val positionId = position.visibleString("position_id").orEmpty()
+        val textId = position.visibleString("text_id").orEmpty()
         val charPosition = position.optInt("position", -1)
         val options = parseOptions(position).ifEmpty { sharedOptions }
         if (positionId.isBlank() || textId.isBlank() || charPosition < 0 || options.isEmpty()) continue
@@ -1051,8 +1066,8 @@ fun inlineSelections(answer: JsonObject): Map<String, String> {
     val result = linkedMapOf<String, String>()
     for (index in 0 until positions.size) {
         val item = positions.optJSONObject(index) ?: continue
-        val positionId = item.optString("position_id").trim()
-        val optionId = item.optString("id").trim()
+        val positionId = item.visibleString("position_id").orEmpty()
+        val optionId = item.visibleString("id").orEmpty()
         if (positionId.isNotBlank() && optionId.isNotBlank()) result[positionId] = optionId
     }
     return result
@@ -1101,8 +1116,8 @@ fun parseGapTextInputs(answer: JsonObject): List<CdzGapInput> {
     val result = mutableListOf<CdzGapInput>()
     for (index in 0 until positions.size) {
         val pos = positions.optJSONObject(index) ?: continue
-        val positionId = pos.optString("position_id").trim()
-        val textId = pos.optString("text_id").trim()
+        val positionId = pos.visibleString("position_id").orEmpty()
+        val textId = pos.visibleString("text_id").orEmpty()
         val charPos = pos.optInt("position", -1)
         if (positionId.isBlank() || textId.isBlank() || charPos < 0) continue
         result += CdzGapInput(positionId = positionId, textId = textId, position = charPos)
@@ -1116,11 +1131,11 @@ fun gapTextInputSelections(answer: JsonObject?): LinkedHashMap<String, String> {
     val inputs = answer.optJSONArray("text_input_answer") ?: return result
     for (index in 0 until inputs.size) {
         val item = inputs.optJSONObject(index) ?: continue
-        val positionId = item.optString("position_id").trim()
+        val positionId = item.visibleString("position_id").orEmpty()
         val strings = item.optJSONArray("input_strings")
         val value = when {
-            strings != null && strings.isNotEmpty() -> strings.optString(0)
-            else -> item.optString("string")
+            strings != null && strings.isNotEmpty() -> strings.visibleString(0).orEmpty()
+            else -> item.visibleString("string").orEmpty()
         }
         if (positionId.isNotBlank() && value.isNotBlank()) {
             result[positionId] = value
@@ -1238,10 +1253,11 @@ fun matchAnswer(pairs: Map<String, String>): JsonObject {
 fun selectedOptionIds(answer: JsonObject): Set<String> {
     val ids = answer.optJSONArray("ids")
     if (ids != null) {
-        return (0 until ids.size).map { ids.optString(it) }.filter { it.isNotBlank() }.toSet()
+        return (0 until ids.size)
+            .mapNotNull { ids.visibleString(it) }
+            .toSet()
     }
-    val id = answer.optString("id")
-    return if (id.isBlank()) emptySet() else setOf(id)
+    return setOfNotNull(answer.visibleString("id"))
 }
 
 /** Значение текстового ответа (string/number/free). */
@@ -1250,20 +1266,19 @@ fun textAnswer(answer: JsonObject): String {
         val parts = (0 until answers.size).mapNotNull { i ->
             val strings = answers.optJSONObject(i)?.optJSONArray("strings") ?: return@mapNotNull null
             (0 until strings.size).firstNotNullOfOrNull { j ->
-                strings.optString(j).takeIf { it.isNotBlank() }
+                strings.visibleString(j)
             }
         }
         if (parts.isNotEmpty()) return parts.joinToString("; ")
     }
     answer.optJSONArray("string")?.let { array ->
-        if (array.isNotEmpty()) return array.optString(0)
+        (0 until array.size).firstNotNullOfOrNull { array.visibleString(it) }?.let { return it }
     }
     answer.optJSONArray("number")?.let { array ->
-        if (array.isNotEmpty()) return array.optString(0)
+        (0 until array.size).firstNotNullOfOrNull { array.visibleString(it) }?.let { return it }
     }
-    val number = answer.optString("number")
-    if (number.isNotBlank()) return number
-    return answer.optString("string")
+    answer.visibleString("number")?.let { return it }
+    return answer.visibleString("string").orEmpty()
 }
 
 /** Порядок вариантов answer/order. */
@@ -1272,8 +1287,8 @@ fun orderIds(answer: JsonObject, options: List<CdzOption>): MutableList<String> 
     val result = mutableListOf<String>()
     if (saved != null) {
         for (i in 0 until saved.size) {
-            val id = saved.optString(i)
-            if (id.isNotBlank() && options.any { it.id == id }) result += id
+            val id = saved.visibleString(i) ?: continue
+            if (options.any { it.id == id }) result += id
         }
     }
     options.forEach { option -> if (option.id !in result) result += option.id }
@@ -1284,14 +1299,18 @@ fun orderIds(answer: JsonObject, options: List<CdzOption>): MutableList<String> 
 fun hasAnswer(answer: JsonObject): Boolean {
     if (answer.size <= 1) return false
     answer.optJSONObject("match")?.let { return it.isNotEmpty() }
-    answer.optJSONArray("ids")?.let { return it.isNotEmpty() }
-    answer.optJSONArray("ids_order")?.let { return it.isNotEmpty() }
+    answer.optJSONArray("ids")?.let { ids ->
+        return (0 until ids.size).any { ids.visibleString(it) != null }
+    }
+    answer.optJSONArray("ids_order")?.let { ids ->
+        return (0 until ids.size).any { ids.visibleString(it) != null }
+    }
     answer.optJSONArray("grouped_options")?.let { return it.isNotEmpty() }
     answer.optJSONArray("answers")?.let { answers ->
         for (i in 0 until answers.size) {
             val strings = answers.optJSONObject(i)?.optJSONArray("strings") ?: continue
             for (j in 0 until strings.size) {
-                if (strings.optString(j).isNotBlank()) return true
+                if (strings.visibleString(j) != null) return true
             }
         }
         return false
@@ -1303,30 +1322,30 @@ fun hasAnswer(answer: JsonObject): Boolean {
             val strings = item.optJSONArray("input_strings")
             if (strings != null) {
                 for (j in 0 until strings.size) {
-                    if (strings.optString(j).isNotBlank()) return true
+                    if (strings.visibleString(j) != null) return true
                 }
             }
-            if (item.optString("string").isNotBlank()) return true
+            if (item.visibleString("string") != null) return true
         }
         return false
     }
     answer.optJSONArray("groups")?.let { groups ->
         for (i in 0 until groups.size) {
             val ids = groups.optJSONObject(i)?.optJSONArray("options_ids")
-            if (ids != null && ids.isNotEmpty()) return true
+            if (ids != null && (0 until ids.size).any { ids.visibleString(it) != null }) return true
         }
         return false
     }
     answer.optJSONArray("cells")?.let { cells ->
         for (i in 0 until cells.size) {
             val cell = cells.optJSONObject(i) ?: continue
-            if (cell.optString("answer").isNotBlank()) return true
-            if (cell.optString("option_id").isNotBlank()) return true
+            if (cell.visibleString("answer") != null) return true
+            if (cell.visibleString("option_id") != null) return true
             cell.optJSONArray("option_ids")?.let { ids ->
-                if (ids.isNotEmpty()) return true
+                if ((0 until ids.size).any { ids.visibleString(it) != null }) return true
             }
             cell.optJSONArray("ids")?.let { ids ->
-                if (ids.isNotEmpty()) return true
+                if ((0 until ids.size).any { ids.visibleString(it) != null }) return true
             }
         }
         return false
@@ -1336,19 +1355,19 @@ fun hasAnswer(answer: JsonObject): Boolean {
     }
     answer.optJSONArray("string")?.let { values ->
         for (i in 0 until values.size) {
-            if (values.optString(i).isNotBlank()) return true
+            if (values.visibleString(i) != null) return true
         }
         return false
     }
     answer.optJSONArray("number")?.let { values ->
         for (i in 0 until values.size) {
-            if (values.optString(i).isNotBlank()) return true
+            if (values.visibleString(i) != null) return true
         }
         return false
     }
-    return (!answer.isNull("id") && answer.optString("id").isNotBlank()) ||
-        (!answer.isNull("string") && answer.optString("string").isNotBlank()) ||
-        (!answer.isNull("number") && answer.optString("number").isNotBlank())
+    return answer.visibleString("id") != null ||
+        answer.visibleString("string") != null ||
+        answer.visibleString("number") != null
 }
 
 /**
@@ -1356,21 +1375,29 @@ fun hasAnswer(answer: JsonObject): Boolean {
  */
 fun hasVisibleAnswer(answer: JsonObject?): Boolean {
     if (answer == null || answer.isEmpty()) return false
-    if (answer.has("id") && !answer.isNull("id") && answer.optString("id").isNotBlank()) return true
-    answer.optJSONArray("ids")?.let { return it.isNotEmpty() }
-    answer.optJSONArray("options_ids")?.let { return it.isNotEmpty() }
-    answer.optJSONArray("position_ids")?.let { return it.isNotEmpty() }
+    if (answer.visibleString("id") != null) return true
+    answer.optJSONArray("ids")?.let { ids ->
+        return (0 until ids.size).any { ids.visibleString(it) != null }
+    }
+    answer.optJSONArray("options_ids")?.let { ids ->
+        return (0 until ids.size).any { ids.visibleString(it) != null }
+    }
+    answer.optJSONArray("position_ids")?.let { ids ->
+        return (0 until ids.size).any { ids.visibleString(it) != null }
+    }
     answer.optJSONObject("match")?.let { return it.isNotEmpty() }
     answer.optJSONObject("cells")?.let { return parseTableValues(answer).isNotEmpty() }
     answer.optJSONArray("cells")?.let { return hasAnswer(answer) }
     answer.optJSONArray("groups")?.let { return hasAnswer(answer) }
-    answer.optJSONArray("ids_order")?.let { return it.isNotEmpty() }
+    answer.optJSONArray("ids_order")?.let { ids ->
+        return (0 until ids.size).any { ids.visibleString(it) != null }
+    }
     answer.optJSONArray("grouped_options")?.let { return it.isNotEmpty() }
     answer.optJSONArray("answers")?.let { answers ->
         for (i in 0 until answers.size) {
             val strings = answers.optJSONObject(i)?.optJSONArray("strings") ?: continue
             for (j in 0 until strings.size) {
-                if (strings.optString(j).isNotBlank()) return true
+                if (strings.visibleString(j) != null) return true
             }
         }
         return false
@@ -1379,15 +1406,15 @@ fun hasVisibleAnswer(answer: JsonObject?): Boolean {
     answer.optJSONArray("text_input_answer")?.let { return hasAnswer(answer) }
     answer.optJSONArray("string")?.let { array ->
         for (index in 0 until array.size) {
-            if (array.optString(index).isNotBlank()) return true
+            if (array.visibleString(index) != null) return true
         }
     }
     answer.optJSONArray("number")?.let { array ->
         for (index in 0 until array.size) {
-            if (array.optString(index).isNotBlank()) return true
+            if (array.visibleString(index) != null) return true
         }
     }
-    if (answer.optString("string").isNotBlank()) return true
-    if (answer.optString("number").isNotBlank()) return true
+    if (answer.visibleString("string") != null) return true
+    if (answer.visibleString("number") != null) return true
     return false
 }

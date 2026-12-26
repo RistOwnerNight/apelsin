@@ -32,6 +32,7 @@ import ru.mesh.expressive.data.remote.RegionRegistry
 import ru.mesh.expressive.data.remote.StudentCardDTO
 import ru.mesh.expressive.data.remote.StudentCardQrDTO
 import ru.mesh.expressive.data.remote.meshJson
+import ru.mesh.expressive.util.RegionDiagnosticsLog
 
 class SessionManager(
     private val settings: Settings = Settings()
@@ -58,6 +59,16 @@ class SessionManager(
     var bypassVpnForNetwork: Boolean
         get() = settings.getBoolean("bypass_vpn_for_network", false)
         set(value) = settings.putBoolean("bypass_vpn_for_network", value)
+
+    /** Постепенно вставлять ответы ИИ в ЦДЗ (по кнопке-молнии), а не все сразу. */
+    var aiGradualCdzInsert: Boolean
+        get() = settings.getBoolean("ai_gradual_cdz_insert", false)
+        set(value) = settings.putBoolean("ai_gradual_cdz_insert", value)
+
+    /** Время (мин) постепенного заполнения ЦДЗ; 0 = авто (~15с на задание). */
+    var aiGradualCdzMinutes: Int
+        get() = settings.getInt("ai_gradual_cdz_minutes", 0).coerceIn(0, 60)
+        set(value) = settings.putInt("ai_gradual_cdz_minutes", value.coerceIn(0, 60))
 
     var customRegionUrl: String?
         get() = settings.getStringOrNull("custom_region_url")
@@ -434,7 +445,7 @@ class SessionManager(
         set(value) = settings.putFloat("manual_rounding_limit_5", value)
 
     var autoRefreshIntervalMinutes: Int
-        get() = settings.getInt("auto_refresh_interval_minutes", 15)
+        get() = settings.getInt("auto_refresh_interval_minutes", 5)
         set(value) = settings.putInt("auto_refresh_interval_minutes", value)
 
     var isOnboardingCompleted: Boolean
@@ -756,7 +767,9 @@ class SessionManager(
             try {
                 val encoded = meshJson.encodeToString(value)
                 settings.putString(key, encoded)
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                RegionDiagnosticsLog.log("SESSION", "Failed to serialize cache key=$key: ${e.message}")
+            }
         }
     }
 
@@ -764,7 +777,8 @@ class SessionManager(
         val raw = settings.getStringOrNull(key) ?: return null
         return try {
             meshJson.decodeFromString<T>(raw)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            RegionDiagnosticsLog.log("SESSION", "Failed to deserialize cache key=$key: ${e.message}")
             null
         }
     }

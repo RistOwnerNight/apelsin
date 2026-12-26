@@ -3,6 +3,7 @@
 package ru.mesh.expressive.ui.screens
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,7 +33,7 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import ru.mesh.expressive.ui.components.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
+import ru.mesh.expressive.ui.components.M3ExpressiveToggleChip
 import androidx.compose.material3.Icon
 import ru.mesh.expressive.ui.components.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +41,7 @@ import ru.mesh.expressive.ui.components.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import ru.mesh.expressive.ui.components.TextButton
 import androidx.compose.runtime.Composable
@@ -69,6 +71,10 @@ import kotlin.uuid.Uuid
 
 internal fun LazyListScope.aiSettingsItems(
     config: AiEndpointConfig,
+    gradualCdzInsert: Boolean = false,
+    onGradualCdzInsertChange: ((Boolean) -> Unit)? = null,
+    gradualCdzMinutes: Int = 0,
+    onGradualCdzMinutesChange: ((Int) -> Unit)? = null,
     onAdd: () -> Unit,
     onEdit: (AiEndpoint) -> Unit,
     onDelete: (AiEndpoint) -> Unit,
@@ -178,6 +184,68 @@ internal fun LazyListScope.aiSettingsItems(
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                     )
+                }
+            }
+        }
+    }
+
+    if (onGradualCdzInsertChange != null) {
+        item(key = "ai_gradual_cdz") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SettingsSectionHeader("Молния ИИ в ЦДЗ")
+                ExpressiveSegmentedCard(index = 0, count = 1) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onGradualCdzInsertChange(!gradualCdzInsert) },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Вставлять ответы постепенно",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = if (gradualCdzInsert) {
+                                    "Молния заполняет и сохраняет задания по одному, а не все сразу"
+                                } else {
+                                    "Выключено: молния вставит и сохранит все ответы сразу"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = gradualCdzInsert,
+                            onCheckedChange = onGradualCdzInsertChange,
+                        )
+                    }
+                }
+                if (gradualCdzInsert && onGradualCdzMinutesChange != null) {
+                    Text(
+                        text = "Время постепенного заполнения",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 12.dp, top = 4.dp),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        listOf(0, 2, 5, 10, 15, 30).forEach { mins ->
+                            M3ExpressiveToggleChip(
+                                selected = gradualCdzMinutes == mins,
+                                onClick = { onGradualCdzMinutesChange(mins) },
+                                label = if (mins == 0) "Авто (~15с/зад)" else "$mins мин",
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -408,14 +476,13 @@ internal fun AiEndpointEditorDialog(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         models.forEach { id ->
-                            FilterChip(
+                            M3ExpressiveToggleChip(
                                 selected = model == id,
                                 onClick = {
                                     model = id
                                     modelsError = null
                                 },
-                                label = { Text(id, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                shape = PillShape,
+                                label = id,
                             )
                         }
                     }

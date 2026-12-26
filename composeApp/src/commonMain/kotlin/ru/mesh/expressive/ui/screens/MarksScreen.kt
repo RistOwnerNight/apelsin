@@ -49,7 +49,9 @@ import ru.mesh.expressive.util.MarkHistoryOrdering
 import ru.mesh.expressive.ui.components.ExpressiveChipSegmentedToggle
 import ru.mesh.expressive.ui.components.ExpressiveMarkPlaque
 import ru.mesh.expressive.ui.components.ExpressivePullToRefreshBox
-import ru.mesh.expressive.ui.components.M3ConnectedButtonGroup
+import ru.mesh.expressive.ui.components.M3ExpandingIconToolbar
+import ru.mesh.expressive.ui.components.M3ExpressiveToggleChip
+import ru.mesh.expressive.ui.components.M3SplitFilterButton
 import ru.mesh.expressive.ui.components.expressiveBounceClick
 import ru.mesh.expressive.ui.components.privacyCategoryBlur
 import ru.mesh.expressive.ui.components.searchHighlight
@@ -217,16 +219,14 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
         availableControlForms.any { it.first.equals(sel, ignoreCase = true) }
     }
 
-    val filteredSubjectSummaries = remember(displaySubjectSummaries, activeControlForm, showWeightedGpa) {
+    val filteredSubjectSummaries = remember(displaySubjectSummaries, activeControlForm) {
         val filterForm = activeControlForm ?: return@remember displaySubjectSummaries
         displaySubjectSummaries.mapNotNull { subj ->
             val matchedMarks = subj.marks.filter {
                 it.controlFormName?.trim().equals(filterForm, ignoreCase = true)
             }
             if (matchedMarks.isEmpty()) return@mapNotNull null
-            // The server has no average per work type: local only. Scale stays per mark, so the filter cannot change it.
-            val avg = MarkScale.average(matchedMarks, showWeightedGpa).value
-            subj.copy(marks = matchedMarks, averageMark = avg, serverAverage = null)
+            subj.copy(marks = matchedMarks)
         }
     }
 
@@ -266,19 +266,6 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
             // Only server values here: local subject averages must not leak into the server GPA.
             val avgs = displaySubjectSummaries.mapNotNull { it.serverAverage?.takeIf { v -> v > 0.0 } }
             if (avgs.isNotEmpty()) avgs.average() else 0.0
-        }
-    }
-
-    // Локальный расчёт строго по оценкам выбранного периода (четверти / всего года)
-    val localGpa = remember(displaySubjectSummaries, showWeightedGpa) {
-        val subjAverages = displaySubjectSummaries.mapNotNull { subj ->
-            subj.localAverage(showWeightedGpa).takeIf { it.hasValue }?.value
-        }
-        if (subjAverages.isNotEmpty()) subjAverages.average() else 0.0
-    }
-    val localGpaPartial = remember(displaySubjectSummaries, showWeightedGpa) {
-        displaySubjectSummaries.any { subj ->
-            subj.localAverage(showWeightedGpa).let { it.isPartial || it.mixedScales }
         }
     }
 
@@ -364,22 +351,9 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     val periodTag = if (selectedPeriod.id == "all") "Весь год" else selectedPeriod.title
                                     Text(
-                                        text = if (localGpa > 0.0) {
-                                            "Локальный расчёт ($periodTag): ${formatDecimal(localGpa, 2)}" + if (localGpaPartial) " (частично)" else ""
-                                        } else {
-                                            "Средний балл (МЭШ • $periodTag)"
-                                        },
+                                        text = "Средний балл (МЭШ • $periodTag)",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.65f),
-                                        modifier = if (localGpa > 0.0) {
-                                            Modifier.privacyCategoryBlur(
-                                                category = PrivacyMaskCategory.MARKS,
-                                                shape = RoundedCornerShape(6.dp),
-                                                blurRadius = 9.dp
-                                            )
-                                        } else {
-                                            Modifier
-                                        }
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.65f)
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Row(
@@ -512,33 +486,23 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
 
                 if (availableControlForms.size >= 2) {
                     item(key = "control_form_filter") {
-                        androidx.compose.foundation.lazy.LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        val totalCount = availableControlForms.sumOf { it.second }
+                        val filterOptions = listOf<Pair<String?, Int>>(null to totalCount) + availableControlForms.map { it.first to it.second }
+                        val selectedOption = filterOptions.firstOrNull {
+                            it.first != null && activeControlForm.equals(it.first, ignoreCase = true)
+                        } ?: filterOptions.first()
+                        M3SplitFilterButton(
+                            items = filterOptions,
+                            selectedItem = selectedOption,
+                            onItemSelected = { selectedControlForm = it.first },
+                            label = { it.first ?: "Все категории" },
+                            count = { it.second },
+                            leadingIcon = Icons.Rounded.FilterList,
+                            isActiveFilter = activeControlForm != null,
+                            onReset = { selectedControlForm = null },
+                            trailingInfo = if (activeControlForm != null) "${filteredSubjectSummaries.sumOf { it.marks.size }} оц." else null,
                             modifier = Modifier.fillMaxWidth()
-                        ) {
-                            item(key = "cf_all") {
-                                FilterChip(
-                                    selected = activeControlForm == null,
-                                    onClick = { selectedControlForm = null },
-                                    label = { Text("Все") },
-                                    shape = PillShape
-                                )
-                            }
-                            items(
-                                items = availableControlForms,
-                                key = { "cf_${it.first}" }
-                            ) { (formName, count) ->
-                                val isSel = activeControlForm.equals(formName, ignoreCase = true)
-                                FilterChip(
-                                    selected = isSel,
-                                    onClick = {
-                                        selectedControlForm = if (isSel) null else formName
-                                    },
-                                    label = { Text("$formName • $count") },
-                                    shape = PillShape
-                                )
-                            }
-                        }
+                        )
                     }
                 }
 
@@ -628,29 +592,11 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Локальный расчёт",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = if (localGpa > 0.0) {
-                            "Мелкий балл сверху (${formatDecimal(localGpa, 2)}) рассчитывается локально по выставленным оценкам за выбранный период в реальном времени."
-                        } else {
-                            "Мелкий балл сверху рассчитывается локально по выставленным оценкам за выбранный период в реальном времени."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    Text(
-                        text = "Основной средний балл и рейтинг учащегося подтягиваются напрямую с серверов МЭШ.\n\nИз-за особенностей инфраструктуры МЭШ эти данные обновляются централизованно достаточно редко и нестабильно (как правило, один раз в сутки ночью). Свежие оценки, выставленные учителями в течение дня, учитываются сервером с задержкой.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = "Средний балл и рейтинг учащегося подтягиваются напрямую с серверов МЭШ.\n\nИз-за особенностей инфраструктуры МЭШ эти данные обновляются централизованно достаточно редко и нестабильно (как правило, один раз в сутки ночью). Свежие оценки, выставленные учителями в течение дня, учитываются сервером с задержкой.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             },
             confirmButton = {
                 TextButton(
@@ -724,16 +670,11 @@ fun MarksScreen(viewModel: MeshMainViewModel) {
                     ) {
                         presets.forEach { preset ->
                             val isSelected = kotlin.math.abs(tempThreshold - preset) < 0.005f
-                            FilterChip(
+                            M3ExpressiveToggleChip(
                                 selected = isSelected,
                                 onClick = { tempThreshold = preset },
-                                label = {
-                                    Text(
-                                        text = formatDecimal(preset.toDouble(), 2),
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                },
-                                shape = PillShape
+                                label = formatDecimal(preset.toDouble(), 2),
+                                showCheckmark = false
                             )
                         }
                     }
@@ -780,16 +721,27 @@ fun StudyPeriodSelectorRow(
     onPeriodSelected: (StudyPeriodOption) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    M3ConnectedButtonGroup(
-        items = periods,
-        selectedItem = selectedPeriod,
-        onItemSelected = onPeriodSelected,
-        label = { it.title },
-        showCheckmark = true,
-        showIndicatorDot = { it.isCurrent },
-        scrollable = true,
-        modifier = modifier
-    )
+    if (periods.size > 5) {
+        M3SplitFilterButton(
+            items = periods,
+            selectedItem = selectedPeriod,
+            onItemSelected = onPeriodSelected,
+            label = { it.title },
+            subtitle = { if (it.isCurrent) "Текущий период" else null },
+            leadingIcon = Icons.Rounded.CalendarMonth,
+            modifier = modifier
+        )
+    } else {
+        M3ExpandingIconToolbar(
+            items = periods,
+            selectedItem = selectedPeriod,
+            onItemSelected = onPeriodSelected,
+            label = { it.title },
+            icon = { if (it.isCurrent) Icons.Rounded.DateRange else Icons.Rounded.CalendarMonth },
+            showIndicatorDot = { it.isCurrent },
+            modifier = modifier
+        )
+    }
 }
 
 @Composable
@@ -1032,20 +984,27 @@ fun DateMarksGroupCard(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
                                 Text(
                                     text = mark.subject,
                                     style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 2,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
                                 if (mark.isExam) {
-                                    Spacer(modifier = Modifier.width(6.dp))
                                     Surface(
                                         shape = PillShape,
                                         color = MaterialTheme.colorScheme.errorContainer
                                     ) {
                                         Text(
                                             text = "КР",
+                                            maxLines = 1,
+                                            softWrap = false,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
@@ -1170,12 +1129,9 @@ fun SubjectMarksCard(
 
     val displayedAvg = subjectSummary.displayedAverage(showWeightedGpa)
     val effAvg = displayedAvg.value
-    val localAverage = subjectSummary.localAverage(showWeightedGpa)
     val canForecast = displayedAvg.allowsFivePointForecast
-    // Small caption above the pill: local value next to a server one, or a partial marker.
+    // Keep only non-local partial indicator; local average caption is removed per v3.1.
     val avgCaption: String? = when {
-        displayedAvg.source == AverageSource.SERVER && localAverage.hasValue ->
-            "лок. " + formatDecimal(localAverage.value, 2) + if (localAverage.isPartial) "*" else ""
         displayedAvg.source == AverageSource.LOCAL && displayedAvg.isPartial ->
             "частично ${displayedAvg.countedMarks}/${displayedAvg.countedMarks + displayedAvg.droppedMarks}"
         else -> null
@@ -1227,7 +1183,7 @@ fun SubjectMarksCard(
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(4.dp))
-                    val predictedMark = if (effAvg >= 4.60) 5 else if (effAvg >= 3.60) 4 else if (effAvg >= 2.60) 3 else 2
+                    val predictedMark = if (effAvg >= fiveColorThreshold) 5 else if (effAvg >= 3.60) 4 else if (effAvg >= 2.60) 3 else 2
                     val finalMarkLabel = remember(selectedPeriod) {
                         val t = selectedPeriod?.title?.lowercase().orEmpty()
                         val id = selectedPeriod?.id?.lowercase().orEmpty()
@@ -1327,7 +1283,7 @@ fun SubjectMarksCard(
                             }
                         }
                     } else {
-                        // Текущий средний балл + локально рассчитанный балл сверху
+                        // Текущий средний балл с сервера МЭШ
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier

@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Web
@@ -101,7 +102,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -110,7 +115,7 @@ import ru.mesh.expressive.data.repository.CdzSolveClient
 import ru.mesh.expressive.ui.components.AiCopyTasksIcon
 import ru.mesh.expressive.ui.components.ExpressiveIconButton
 import ru.mesh.expressive.ui.components.M3CircularWavyLoader
-import ru.mesh.expressive.ui.components.M3ConnectedButtonGroup
+import ru.mesh.expressive.ui.components.M3ExpandingIconToolbar
 import ru.mesh.expressive.ui.components.rememberM3PressMorphShape
 import ru.mesh.expressive.ui.platform.PlatformBackHandler
 import ru.mesh.expressive.ui.platform.showPlatformToast
@@ -197,22 +202,54 @@ fun CdzNativeScreen(
         aiExportFeedback = null
         hasCachedAiResponse = false
         coroutineScope.launch {
+            val scriptBuilder = StringBuilder()
+            val deltaChannel = Channel<String>(Channel.UNLIMITED)
+            var finalAnswerApplied = false
+            val flusherJob = launch(Dispatchers.Main.immediate) {
+                for (firstDelta in deltaChannel) {
+                    scriptBuilder.append(firstDelta)
+                    while (true) {
+                        val nextDelta = deltaChannel.tryReceive().getOrNull() ?: break
+                        scriptBuilder.append(nextDelta)
+                    }
+                    aiScriptText = scriptBuilder.toString()
+                    delay(70L)
+                }
+            }
+
+            fun flushFinalSnap() {
+                if (finalAnswerApplied) return
+                while (true) {
+                    val nextDelta = deltaChannel.tryReceive().getOrNull() ?: break
+                    scriptBuilder.append(nextDelta)
+                }
+                if (scriptBuilder.isNotEmpty()) {
+                    aiScriptText = scriptBuilder.toString()
+                }
+            }
+
             try {
                 val tasks = activeAiTasks
-                val extracted = collectCdzImages(tasks)
-                val prompt = buildCdzPromptText(
-                    title = title,
-                    tasks = tasks,
-                    mode = CdzPromptMode.SCRIPT,
-                    copiedImagesCount = 0,
-                    failedImageLinks = emptyList(),
-                    imageTagsByTask = extracted.imageTagsByTask,
-                )
-                val aiResult = aiRepository.completeStreaming(endpoint, prompt) { delta ->
-                    aiScriptText += delta
+                val prompt = withContext(Dispatchers.Default) {
+                    val extracted = collectCdzImages(tasks)
+                    buildCdzPromptText(
+                        title = title,
+                        tasks = tasks,
+                        mode = CdzPromptMode.SCRIPT,
+                        copiedImagesCount = 0,
+                        failedImageLinks = emptyList(),
+                        imageTagsByTask = extracted.imageTagsByTask,
+                    )
                 }
-                aiStreaming = false
+                val aiResult = aiRepository.completeStreaming(endpoint, prompt) { delta ->
+                    deltaChannel.trySend(delta)
+                }
+                deltaChannel.close()
+                flusherJob.cancel()
                 if (aiResult.isFailure) {
+                    flushFinalSnap()
+                    finalAnswerApplied = true
+                    aiStreaming = false
                     val failure = aiResult.exceptionOrNull()
                     val text = "ИИ: ${failure?.message ?: "ошибка запроса"}"
                     aiReport = CdzAiBatchSaveReport(
@@ -224,11 +261,22 @@ fun CdzNativeScreen(
                     snackbar.showSnackbar(text)
                     return@launch
                 }
+                aiStreaming = false
                 val answer = aiResult.getOrThrow()
                 aiScriptText = answer
+                finalAnswerApplied = true
                 hasCachedAiResponse = true
                 aiApplyingScript = true
-                val report = viewModel.applyAndSaveAiScriptAnswers(answer, tasks)
+                val delayPerTaskSec = if (viewModel.aiGradualInsert) {
+                    viewModel.aiPerTaskDelaySec(tasks.size)
+                } else {
+                    0
+                }
+                val report = viewModel.applyAndSaveAiScriptAnswers(
+                    rawScript = answer,
+                    targetTasks = tasks,
+                    delayPerTaskSec = delayPerTaskSec,
+                )
                 aiReport = report
                 val message = report.fatalError
                     ?: "ИИ сохранил ${report.savedCount} из ${report.totalAttempted}"
@@ -245,6 +293,9 @@ fun CdzNativeScreen(
                 )
                 snackbar.showSnackbar(text)
             } finally {
+                deltaChannel.close()
+                flusherJob.cancel()
+                flushFinalSnap()
                 aiStreaming = false
                 aiApplyingScript = false
                 aiSolving = false
@@ -555,6 +606,8 @@ fun CdzNativeScreen(
                 delayedSendStatus = viewModel.delayedSendStatus,
                 autoSolveDurationMinutes = viewModel.autoSolveDurationMinutes,
                 onAutoSolveDurationChange = viewModel::setAutoSolveDuration,
+                aiGradualInsert = viewModel.aiGradualInsert,
+                onAiGradualInsertChange = viewModel::updateAiGradualInsert,
                 onRegenerateAi = if (aiEndpoint != null) {
                     { solveWithAi(force = true) }
                 } else {
@@ -586,11 +639,7 @@ fun CdzNativeScreen(
                     aiReport = null
                     coroutineScope.launch {
                         try {
-                            val delaySec = if (viewModel.autoSolveDurationMinutes > 0) {
-                                ((viewModel.autoSolveDurationMinutes * 60) / activeAiTasks.size.coerceAtLeast(1)).coerceAtLeast(3)
-                            } else {
-                                15
-                            }
+                            val delaySec = viewModel.aiPerTaskDelaySec(activeAiTasks.size)
                             val res = viewModel.applyAndSaveAiScriptAnswers(
                                 rawScript = aiScriptText,
                                 targetTasks = activeAiTasks,
@@ -1558,12 +1607,13 @@ internal fun CdzAutoFinishTimerDialog(
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
-                M3ConnectedButtonGroup(
+                M3ExpandingIconToolbar(
                     items = listOf("INTERVAL", "EXACT_TIME"),
                     selectedItem = mode,
                     onItemSelected = { mode = it },
                     label = { if (it == "INTERVAL") "Через время" else "В точное время" },
-                    scrollable = false,
+                    icon = { if (it == "INTERVAL") Icons.Rounded.Timer else Icons.Rounded.Schedule },
+                    useBackdropBlur = false,
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),

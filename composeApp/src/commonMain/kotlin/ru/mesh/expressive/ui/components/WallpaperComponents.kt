@@ -26,6 +26,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Crop
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -461,13 +463,17 @@ fun WallpaperCropDialog(
                         .padding(horizontal = 24.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    M3ConnectedButtonGroup(
+                    M3ExpandingIconToolbar(
                         items = cropModes,
                         selectedItem = selectedCropMode,
                         onItemSelected = { selectedCropMode = it },
                         label = { it.second },
-                        showCheckmark = true,
-                        scrollable = false
+                        icon = {
+                            if (it.first == "STRETCH") Icons.Rounded.OpenInFull else Icons.Rounded.Crop
+                        },
+                        useBackdropBlur = false,
+                        expandAllIfFits = true,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
 

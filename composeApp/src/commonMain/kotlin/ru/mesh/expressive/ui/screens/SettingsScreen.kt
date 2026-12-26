@@ -153,6 +153,8 @@ fun SettingsScreen(
     var aiEditorVisible by remember { mutableStateOf(false) }
     var aiEditingEndpoint by remember { mutableStateOf<AiEndpoint?>(null) }
     var aiDeletingEndpoint by remember { mutableStateOf<AiEndpoint?>(null) }
+    var aiGradualCdzInsert by remember { mutableStateOf(viewModel.sessionManager.aiGradualCdzInsert) }
+    var aiGradualCdzMinutes by remember { mutableIntStateOf(viewModel.sessionManager.aiGradualCdzMinutes) }
 
     val launchWallpaperPicker = rememberImagePickerLauncher { pathOrUri ->
         if (pathOrUri != null) {
@@ -224,13 +226,21 @@ fun SettingsScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
-            ru.mesh.expressive.ui.components.M3ConnectedButtonGroup(
+            ru.mesh.expressive.ui.components.M3ExpandingIconToolbar(
                 items = settingsTabs,
                 selectedItem = selectedSettingsTab,
                 onItemSelected = { selectedSettingsTab = it },
                 label = { it.second },
-                showCheckmark = true,
-                scrollable = true
+                icon = { tab ->
+                    when (tab.first) {
+                        "GENERAL" -> Icons.Rounded.Settings
+                        "APPEARANCE" -> Icons.Rounded.Palette
+                        "STUDY" -> Icons.Rounded.School
+                        "AI" -> Icons.Rounded.AutoAwesome
+                        "NOTIFICATIONS" -> Icons.Rounded.Notifications
+                        else -> Icons.Rounded.Settings
+                    }
+                }
             )
         }
 
@@ -627,6 +637,96 @@ fun SettingsScreen(
             }
         }
 
+        // 2. Section: Синхронизация и обновления (единая компактная группа)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SettingsSectionHeader("Синхронизация и обновления")
+                ExpressiveSegmentedCard(index = 0, count = 3) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            SettingsIconBadge(icon = Icons.Rounded.Sync)
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column {
+                                Text("Данные дневника", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "Оценки: 1 мин • Остальное: $autoRefreshMinutes мин",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        FilledTonalButton(
+                            onClick = { viewModel.refreshData() },
+                            shape = PillShape,
+                            enabled = !isRefreshing,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (isRefreshing) "..." else "Обновить", maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+                ExpressiveSegmentedCard(index = 1, count = 3) {
+                    val intervalOptions = remember { listOf(5, 10, 15, 30) }
+                    val currentInterval = if (autoRefreshMinutes in intervalOptions) autoRefreshMinutes else 5
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            SettingsIconBadge(icon = Icons.Rounded.Schedule)
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column {
+                                Text("Полное обновление", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "Расписание, ДЗ, лента и профиль",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        ru.mesh.expressive.ui.components.M3SplitFilterButton(
+                            items = intervalOptions,
+                            selectedItem = currentInterval,
+                            onItemSelected = { viewModel.setAutoRefreshMinutes(it) },
+                            label = { "$it мин" },
+                            leadingIcon = Icons.Rounded.Timer,
+                            compact = true
+                        )
+                    }
+                }
+                ExpressiveSegmentedCard(index = 2, count = 3, highlighted = highlightedSettingKey == "cfg_updates") {
+                    SettingsActionRow(
+                        icon = Icons.Rounded.SystemUpdate,
+                        title = if (isCheckingUpdate) "Проверка обновлений..." else "Обновления приложения",
+                        subtitle = "Версия v${ru.mesh.expressive.data.remote.getCurrentAppVersion()} • GitHub Releases",
+                        accentIcon = true,
+                        onClick = {
+                            viewModel.checkForUpdatesManual { _, message ->
+                                showPlatformToast(message)
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
         } // end GENERAL top
 
         if (selectedSettingsTab.first == "APPEARANCE") {
@@ -647,13 +747,19 @@ fun SettingsScreen(
                         listOf("SYSTEM" to "Системная", "DARK" to "Тёмная", "LIGHT" to "Светлая")
                     }
                     val selectedThemeOption = themeOptions.find { it.first == themeMode } ?: themeOptions.first()
-                    ru.mesh.expressive.ui.components.M3ConnectedButtonGroup(
+                    ru.mesh.expressive.ui.components.M3ExpandingIconToolbar(
                         items = themeOptions,
                         selectedItem = selectedThemeOption,
                         onItemSelected = { viewModel.setThemeMode(it.first) },
                         label = { it.second },
-                        showCheckmark = true,
-                        scrollable = false
+                        icon = { opt ->
+                            when (opt.first) {
+                                "DARK" -> Icons.Rounded.DarkMode
+                                "LIGHT" -> Icons.Rounded.LightMode
+                                else -> Icons.Rounded.BrightnessAuto
+                            }
+                        },
+                        expandAllIfFits = true
                     )
                     Spacer(Modifier.height(12.dp))
                     Text("Стиль интерфейса", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
@@ -669,13 +775,18 @@ fun SettingsScreen(
                         )
                     }
                     val selectedVisualStyle = visualStyleOptions.find { it.first == visualStyle } ?: visualStyleOptions.first()
-                    ru.mesh.expressive.ui.components.M3ConnectedButtonGroup(
+                    ru.mesh.expressive.ui.components.M3ExpandingIconToolbar(
                         items = visualStyleOptions,
                         selectedItem = selectedVisualStyle,
                         onItemSelected = { viewModel.setVisualStyle(it.first) },
                         label = { it.second },
-                        showCheckmark = true,
-                        scrollable = false
+                        icon = { opt ->
+                            when (opt.first) {
+                                ru.mesh.expressive.ui.theme.VISUAL_STYLE_MONOCHROME -> Icons.Rounded.Contrast
+                                else -> Icons.Rounded.Palette
+                            }
+                        },
+                        expandAllIfFits = true
                     )
                 }
                 ExpressiveSegmentedCard(index = 1, count = 8) {
@@ -915,13 +1026,12 @@ fun SettingsScreen(
                         )
                     }
                     val selectedStartTabOption = startTabOptions.find { it.first == startTab } ?: startTabOptions.first()
-                    ru.mesh.expressive.ui.components.M3ConnectedButtonGroup(
+                    ru.mesh.expressive.ui.components.M3SplitFilterButton(
                         items = startTabOptions,
                         selectedItem = selectedStartTabOption,
                         onItemSelected = { viewModel.setStartTab(it.first) },
                         label = { it.second },
-                        showCheckmark = true,
-                        scrollable = true
+                        leadingIcon = Icons.Rounded.Home
                     )
                 }
             }
@@ -1008,13 +1118,12 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary
                             )
-                            ru.mesh.expressive.ui.components.M3ConnectedButtonGroup(
+                            ru.mesh.expressive.ui.components.M3SplitFilterButton(
                                 items = homeworkTabsOrder,
                                 selectedItem = homeworkDefaultTab,
                                 onItemSelected = { viewModel.setHomeworkDefaultTab(it) },
                                 label = { it },
-                                showCheckmark = true,
-                                scrollable = true
+                                leadingIcon = Icons.Rounded.MenuBook
                             )
                             HorizontalDivider()
                             Text(
@@ -1135,13 +1244,12 @@ fun SettingsScreen(
                         )
                     }
                     val selectedPair = periodOptions.find { it.first == studyPeriodMode } ?: periodOptions.first()
-                    ru.mesh.expressive.ui.components.M3ConnectedButtonGroup(
+                    ru.mesh.expressive.ui.components.M3SplitFilterButton(
                         items = periodOptions,
                         selectedItem = selectedPair,
                         onItemSelected = { viewModel.setStudyPeriodMode(it.first) },
                         label = { it.second },
-                        scrollable = true,
-                        modifier = Modifier.fillMaxWidth()
+                        leadingIcon = Icons.Rounded.DateRange
                     )
                 }
                 ExpressiveSegmentedCard(index = 2, count = 4) {
@@ -1161,11 +1269,19 @@ fun SettingsScreen(
                         )
                     }
                     val selectedScope = gpaScopeOptions.find { it.first == dashboardGpaScope } ?: gpaScopeOptions.first()
-                    ru.mesh.expressive.ui.components.M3ConnectedButtonGroup(
+                    ru.mesh.expressive.ui.components.M3ExpandingIconToolbar(
                         items = gpaScopeOptions,
                         selectedItem = selectedScope,
                         onItemSelected = { viewModel.setDashboardGpaScope(it.first) },
                         label = { it.second },
+                        icon = { opt ->
+                            when (opt.first) {
+                                "MONTH" -> Icons.Rounded.CalendarMonth
+                                "YEAR" -> Icons.Rounded.DateRange
+                                else -> Icons.Rounded.EventNote
+                            }
+                        },
+                        expandAllIfFits = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -1297,7 +1413,7 @@ fun SettingsScreen(
                         ) {
                             listOf(5, 4, 3, 2).forEach { markVal ->
                                 val selected = markVal in notifyConfig.notifyValues
-                                FilterChip(
+                                ru.mesh.expressive.ui.components.M3ExpressiveToggleChip(
                                     selected = selected,
                                     onClick = {
                                         viewModel.updateMarksNotifyConfig { cfg ->
@@ -1305,14 +1421,7 @@ fun SettingsScreen(
                                             cfg.copy(notifyValues = updated)
                                         }
                                     },
-                                    label = {
-                                        Text(
-                                            text = "$markVal",
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1
-                                        )
-                                    },
-                                    shape = PillShape,
+                                    label = "$markVal",
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -1361,15 +1470,14 @@ fun SettingsScreen(
                             listOf(1 to "1 м", 5 to "5 м", 15 to "15 м", 30 to "30 м")
                         }
                         val selectedInterval = intervals.find { it.first == notifyConfig.intervalMin } ?: intervals[1]
-                        ru.mesh.expressive.ui.components.M3ConnectedButtonGroup(
+                        ru.mesh.expressive.ui.components.M3SplitFilterButton(
                             items = intervals,
                             selectedItem = selectedInterval,
                             onItemSelected = { opt ->
                                 viewModel.updateMarksNotifyConfig { it.copy(intervalMin = opt.first) }
                             },
                             label = { it.second },
-                            showCheckmark = false,
-                            scrollable = false
+                            leadingIcon = Icons.Rounded.Timer
                         )
                     }
                     ExpressiveSegmentedCard(index = 4, count = 5) {
@@ -1395,6 +1503,16 @@ fun SettingsScreen(
         if (selectedSettingsTab.first == "AI") {
             aiSettingsItems(
                 config = aiConfig,
+                gradualCdzInsert = aiGradualCdzInsert,
+                onGradualCdzInsertChange = { enabled ->
+                    aiGradualCdzInsert = enabled
+                    viewModel.sessionManager.aiGradualCdzInsert = enabled
+                },
+                gradualCdzMinutes = aiGradualCdzMinutes,
+                onGradualCdzMinutesChange = { minutes ->
+                    aiGradualCdzMinutes = minutes
+                    viewModel.sessionManager.aiGradualCdzMinutes = minutes
+                },
                 onAdd = {
                     aiEditingEndpoint = null
                     aiEditorVisible = true
@@ -1411,77 +1529,32 @@ fun SettingsScreen(
         } // end AI
 
         if (selectedSettingsTab.first == "GENERAL") {
-        // 6. Section: Синхронизация и обновления
+        // 4. Section: Сеть, помощь и диагностика
         item {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                SettingsSectionHeader("Обновления и синхронизация")
-                ExpressiveSegmentedCard(index = 0, count = 2, highlighted = highlightedSettingKey == "cfg_updates") {
+                SettingsSectionHeader("Сеть и диагностика")
+                ExpressiveSegmentedCard(index = 0, count = 3, highlighted = highlightedSettingKey == "cfg_dock") {
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.VpnLock,
+                        title = "Обход VPN для МЭШ",
+                        subtitle = "Прямые запросы к серверам МЭШ в обход TUN",
+                        isChecked = bypassVpnForNetwork,
+                        onCheckedChange = { viewModel.toggleBypassVpn(it) }
+                    )
+                }
+                ExpressiveSegmentedCard(index = 1, count = 3) {
                     SettingsActionRow(
-                        icon = Icons.Rounded.SystemUpdate,
-                        title = if (isCheckingUpdate) "Проверка..." else "Проверить обновления",
-                        subtitle = "Свежие сборки и релизы на GitHub",
-                        accentIcon = true,
+                        icon = Icons.Rounded.BugReport,
+                        title = "Скопировать логи диагностики",
+                        subtitle = "Ошибки сети и сессии (ФИО автоматически скрыто)",
                         onClick = {
-                            viewModel.checkForUpdatesManual { _, message ->
-                                showPlatformToast(message)
-                            }
+                            val dump = ru.mesh.expressive.util.RegionDiagnosticsLog.dump(viewModel.sessionManager)
+                            clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(dump))
+                            showPlatformToast("Логи скопированы (ФИО скрыто)")
                         }
                     )
                 }
-                ExpressiveSegmentedCard(index = 1, count = 2) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            SettingsIconBadge(icon = Icons.Rounded.Sync)
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column {
-                                Text("Период авто-обновления", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                Text("Оценки: 2 мин • Остальное: $autoRefreshMinutes мин", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-
-                        Surface(
-                            shape = PillShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh
-                        ) {
-                            Text(
-                                text = "$autoRefreshMinutes мин",
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
-
-                    FilledTonalButton(
-                        onClick = { viewModel.refreshData() },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = PillShape,
-                        enabled = !isRefreshing
-                    ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (isRefreshing) "Обновление..." else "Обновить данные сейчас")
-                    }
-                }
-            }
-        }
-
-        // 7. Section: Помощь
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                SettingsSectionHeader("Помощь")
-                ExpressiveSegmentedCard(index = 0, count = 1, highlighted = highlightedSettingKey == "cfg_notify") {
+                ExpressiveSegmentedCard(index = 2, count = 3, highlighted = highlightedSettingKey == "cfg_notify") {
                     SettingsActionRow(
                         icon = Icons.Rounded.School,
                         title = "Обучение и подсказки",
@@ -1496,78 +1569,14 @@ fun SettingsScreen(
             }
         }
 
-        // 8. Section: Система и о приложении
+        // 5. Section: Опасная зона (отдельно от обычных настроек и версии)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                SettingsSectionHeader("Система")
-                ExpressiveSegmentedCard(index = 0, count = 4, highlighted = highlightedSettingKey == "cfg_dock") {
-                    SettingsToggleRow(
-                        icon = Icons.Rounded.VpnLock,
-                        title = "Обход VPN для МЭШ",
-                        subtitle = "Пускать запросы напрямую, чтобы МЭШ и Госуслуги работали при включённом VPN",
-                        isChecked = bypassVpnForNetwork,
-                        onCheckedChange = { viewModel.toggleBypassVpn(it) }
-                    )
-                }
+                SettingsSectionHeader("Данные и сброс")
                 ExpressiveSegmentedCard(
-                    index = 1,
-                    count = 4,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(MaterialTheme.colorScheme.secondaryContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.BugReport,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column {
-                                Text(
-                                    text = "Логи диагностики",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "Ошибки сети и сессии (ФИО скрыто)",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        FilledTonalButton(
-                            onClick = {
-                                val dump = ru.mesh.expressive.util.RegionDiagnosticsLog.dump(viewModel.sessionManager)
-                                clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(dump))
-                                showPlatformToast("Логи скопированы (ФИО скрыто)")
-                            },
-                            shape = PillShape
-                        ) {
-                            Text("Скопировать")
-                        }
-                    }
-                }
-                ExpressiveSegmentedCard(
-                    index = 2,
-                    count = 4,
-                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)
+                    index = 0,
+                    count = 1,
+                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.22f)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1619,27 +1628,34 @@ fun SettingsScreen(
                         }
                     }
                 }
-                ExpressiveSegmentedCard(
-                    index = 3,
-                    count = 4,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                ) {
-                    Text(
-                        text = "Дневник МЭШ Expressive • v${ru.mesh.expressive.data.remote.getCurrentAppVersion()}",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Material Design 3 Expressive • Open Source • Без трекеров и рекламы",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "semi vibecoded by gemini",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                    )
-                }
+            }
+        }
+
+        // 6. Компактный футер о приложении
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = "Дневник МЭШ Expressive • v${ru.mesh.expressive.data.remote.getCurrentAppVersion()}",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "Material Design 3 Expressive • Open Source • Без трекеров и рекламы",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                )
+                Text(
+                    text = "semi vibecoded by gemini",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                )
             }
         }
         } // end GENERAL bottom
@@ -2121,14 +2137,12 @@ private fun SnowSettingsCard(
                     )
                 }
                 val selectedSnowOption = snowOptions.find { it.first == snowMode } ?: snowOptions.first()
-                ru.mesh.expressive.ui.components.M3ConnectedButtonGroup(
+                ru.mesh.expressive.ui.components.M3SplitFilterButton(
                     items = snowOptions,
                     selectedItem = selectedSnowOption,
                     onItemSelected = { viewModel.setSnowMode(it.first) },
                     label = { it.second },
-                    showCheckmark = true,
-                    scrollable = false,
-                    vertical = true
+                    leadingIcon = Icons.Rounded.AcUnit
                 )
                 val shapeOptions = remember {
                     listOf(
@@ -2138,7 +2152,7 @@ private fun SnowSettingsCard(
                     )
                 }
                 val selectedShapeOption = shapeOptions.find { it.first == snowShape } ?: shapeOptions.first()
-                ru.mesh.expressive.ui.components.M3ConnectedButtonGroup(
+                ru.mesh.expressive.ui.components.M3ExpandingIconToolbar(
                     items = shapeOptions,
                     selectedItem = selectedShapeOption,
                     onItemSelected = { viewModel.setSnowShape(it.first) },
@@ -2150,8 +2164,7 @@ private fun SnowSettingsCard(
                             else -> Icons.Rounded.Circle
                         }
                     },
-                    showCheckmark = true,
-                    scrollable = true
+                    expandAllIfFits = true
                 )
                 AnimatedVisibility(
                     visible = snowMode == "CUSTOM",
@@ -2526,13 +2539,19 @@ fun SettingsRedesignGreenMonetPreview() {
                                 }
                             }
                             val opts = listOf("SYS" to "Системная", "DARK" to "Тёмная", "LIGHT" to "Светлая")
-                            ru.mesh.expressive.ui.components.M3ConnectedButtonGroup(
+                            ru.mesh.expressive.ui.components.M3ExpandingIconToolbar(
                                 items = opts,
                                 selectedItem = opts[1],
                                 onItemSelected = {},
                                 label = { it.second },
-                                showCheckmark = true,
-                                scrollable = false
+                                icon = { opt ->
+                                    when (opt.first) {
+                                        "DARK" -> Icons.Rounded.DarkMode
+                                        "LIGHT" -> Icons.Rounded.LightMode
+                                        else -> Icons.Rounded.BrightnessAuto
+                                    }
+                                },
+                                expandAllIfFits = true
                             )
                         }
                     }
@@ -2919,13 +2938,12 @@ fun CustomClubEditorDialog(
                 ) {
                     dayOptions.forEach { (dow, label) ->
                         val checked = dow in selectedDays
-                        FilterChip(
+                        ru.mesh.expressive.ui.components.M3ExpressiveToggleChip(
                             selected = checked,
                             onClick = {
                                 selectedDays = if (checked) selectedDays - dow else selectedDays + dow
                             },
-                            label = { Text(label, fontWeight = FontWeight.Bold) },
-                            shape = PillShape
+                            label = label
                         )
                     }
                 }

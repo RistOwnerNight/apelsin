@@ -51,18 +51,18 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import ru.mesh.expressive.ui.components.Button
+import ru.mesh.expressive.ui.components.FilledTonalButton
+import ru.mesh.expressive.ui.components.M3ExpressiveToggleChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import ru.mesh.expressive.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -81,7 +81,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import ru.mesh.expressive.ui.components.M3CircularWavyLoader
-import ru.mesh.expressive.ui.components.M3ConnectedButtonGroup
+import ru.mesh.expressive.ui.components.M3ExpandingIconToolbar
 import ru.mesh.expressive.ui.platform.PlatformBackHandler
 import ru.mesh.expressive.ui.theme.ExpressiveBottomSheetShape
 import ru.mesh.expressive.ui.theme.PillShape
@@ -113,6 +113,8 @@ internal fun CdzAiAssistantSheet(
     delayedSendStatus: String? = null,
     autoSolveDurationMinutes: Int = 0,
     onAutoSolveDurationChange: ((Int) -> Unit)? = null,
+    aiGradualInsert: Boolean = false,
+    onAiGradualInsertChange: ((Boolean) -> Unit)? = null,
     onRegenerateAi: (() -> Unit)? = null,
     onApplyScript: () -> Unit,
     onApplyScriptDelayed: () -> Unit = {},
@@ -244,6 +246,8 @@ internal fun CdzAiAssistantSheet(
                         delayedSendStatus = delayedSendStatus,
                         autoSolveDurationMinutes = autoSolveDurationMinutes,
                         onAutoSolveDurationChange = onAutoSolveDurationChange,
+                        aiGradualInsert = aiGradualInsert,
+                        onAiGradualInsertChange = onAiGradualInsertChange,
                         onRegenerateAi = onRegenerateAi,
                         onApplyScript = onApplyScript,
                         onApplyScriptDelayed = onApplyScriptDelayed,
@@ -278,6 +282,8 @@ internal fun CdzAiAssistantSheetContent(
     delayedSendStatus: String? = null,
     autoSolveDurationMinutes: Int = 0,
     onAutoSolveDurationChange: ((Int) -> Unit)? = null,
+    aiGradualInsert: Boolean = false,
+    onAiGradualInsertChange: ((Boolean) -> Unit)? = null,
     onRegenerateAi: (() -> Unit)? = null,
     onApplyScript: () -> Unit,
     onApplyScriptDelayed: () -> Unit = {},
@@ -337,27 +343,10 @@ internal fun CdzAiAssistantSheetContent(
 
         val hasPartialProgress = unsolvedCount in 1 until taskCount
         if (hasPartialProgress) {
-            FilterChip(
+            M3ExpressiveToggleChip(
                 selected = onlyUnsolved,
                 onClick = { onOnlyUnsolvedChange(!onlyUnsolved) },
-                shape = PillShape,
-                label = {
-                    Text(
-                        text = "Только нерешённые ($unsolvedCount из $taskCount)",
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                },
-                leadingIcon = if (onlyUnsolved) {
-                    {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = null,
-                            modifier = Modifier.size(FilterChipDefaults.IconSize),
-                        )
-                    }
-                } else {
-                    null
-                },
+                label = "Только нерешённые ($unsolvedCount из $taskCount)",
             )
         }
 
@@ -385,7 +374,7 @@ internal fun CdzAiAssistantSheetContent(
                 )
             }
         } else {
-            M3ConnectedButtonGroup(
+            M3ExpandingIconToolbar(
                 items = listOf(CdzPromptMode.NORMAL, CdzPromptMode.SCRIPT),
                 selectedItem = promptMode,
                 onItemSelected = onPromptModeChange,
@@ -395,7 +384,7 @@ internal fun CdzAiAssistantSheetContent(
                 icon = { mode ->
                     if (mode == CdzPromptMode.NORMAL) Icons.Rounded.Description else Icons.Rounded.AutoAwesome
                 },
-                scrollable = false,
+                useBackdropBlur = false,
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -651,13 +640,21 @@ internal fun CdzAiAssistantSheetContent(
                 .fillMaxWidth()
                 .height(50.dp),
         ) {
-            if ((applyingScript && delayedSendStatus == null) || streaming) {
+            if (applyingScript || streaming) {
                 M3CircularWavyLoader(
                     size = 20.dp,
                     color = MaterialTheme.colorScheme.onPrimary,
                 )
                 Spacer(Modifier.width(10.dp))
-                Text(if (streaming) "ИИ пишет ответ..." else "Отправка ответов...")
+                Text(
+                    text = when {
+                        streaming -> "ИИ пишет ответ..."
+                        delayedSendStatus != null -> delayedSendStatus
+                        else -> "Отправка ответов..."
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             } else {
                 Icon(
                     imageVector = Icons.Rounded.PlayArrow,
@@ -672,11 +669,58 @@ internal fun CdzAiAssistantSheetContent(
             }
         }
 
+        if (onAiGradualInsertChange != null) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 1f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(
+                        enabled = !applyingScript && !streaming,
+                        onClick = { onAiGradualInsertChange(!aiGradualInsert) },
+                    ),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Вставлять ответы постепенно",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = if (aiGradualInsert) {
+                                "Молния ИИ заполняет задания по одному, а не все сразу"
+                            } else {
+                                "Выключено: молния ИИ вставит и сохранит все ответы сразу"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = aiGradualInsert,
+                        onCheckedChange = onAiGradualInsertChange,
+                        enabled = !applyingScript && !streaming,
+                    )
+                }
+            }
+        }
+
         if (onAutoSolveDurationChange != null) {
             val presets = listOf(0, 2, 5, 10, 15, 30)
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Время прохождения теста при отложенной отправке",
+                    text = if (aiGradualInsert) {
+                        "Время постепенного заполнения"
+                    } else {
+                        "Время прохождения теста при отложенной отправке"
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -688,28 +732,11 @@ internal fun CdzAiAssistantSheetContent(
                 ) {
                     presets.forEach { mins ->
                         val selected = autoSolveDurationMinutes == mins
-                        FilterChip(
+                        M3ExpressiveToggleChip(
                             selected = selected,
                             onClick = { onAutoSolveDurationChange(mins) },
                             enabled = !applyingScript && !streaming,
-                            shape = PillShape,
-                            label = {
-                                Text(
-                                    text = if (mins == 0) "Авто (~15с/зад)" else "$mins мин",
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            },
-                            leadingIcon = if (selected) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(FilterChipDefaults.IconSize),
-                                    )
-                                }
-                            } else {
-                                null
-                            },
+                            label = if (mins == 0) "Авто (~15с/зад)" else "$mins мин",
                         )
                     }
                 }
