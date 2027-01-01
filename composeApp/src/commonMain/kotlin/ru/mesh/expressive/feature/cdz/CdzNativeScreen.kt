@@ -110,9 +110,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import ru.mesh.expressive.data.repository.AiRepository
 import ru.mesh.expressive.data.repository.CdzSolveClient
-import ru.mesh.expressive.ui.components.AiCopyTasksIcon
 import ru.mesh.expressive.ui.components.ExpressiveIconButton
 import ru.mesh.expressive.ui.components.M3CircularWavyLoader
 import ru.mesh.expressive.ui.components.M3ExpandingIconToolbar
@@ -138,170 +136,13 @@ fun CdzNativeScreen(
     onOpenExternalBrowser: (() -> Unit)? = null,
 ) {
     val snackbar = remember { SnackbarHostState() }
-    val clipboardManager = LocalClipboardManager.current
-    val coroutineScope = rememberCoroutineScope()
     var confirmFinish by remember { mutableStateOf(false) }
     var confirmLeave by remember { mutableStateOf(false) }
     var confirmStart by remember { mutableStateOf(false) }
     var timerDialogVisible by remember { mutableStateOf(false) }
-    var aiSheetVisible by remember { mutableStateOf(false) }
-    var aiPreparedAssets by remember(viewModel.attemptId) { mutableStateOf<CdzAiPreparedState?>(null) }
-    var aiPreparingImages by remember { mutableStateOf(false) }
-    var aiImageCount by remember(viewModel.attemptId, viewModel.tasks) { mutableIntStateOf(0) }
-    var aiPromptMode by remember { mutableStateOf(CdzPromptMode.SCRIPT) }
-    var aiScriptText by remember(viewModel.attemptId) { mutableStateOf("") }
-    var aiApplyingScript by remember { mutableStateOf(false) }
-    var aiReport by remember(viewModel.attemptId) { mutableStateOf<CdzAiBatchSaveReport?>(null) }
-    var aiExportFeedback by remember { mutableStateOf<String?>(null) }
-    var aiOnlyUnsolved by remember(viewModel.attemptId) { mutableStateOf(false) }
-    val unsolvedTasks = remember(viewModel.tasks, viewModel.saved, viewModel.draft) {
-        viewModel.tasks.filterNot { viewModel.isDone(it.id) }
-    }
-    val hasPartialProgress = unsolvedTasks.isNotEmpty() && unsolvedTasks.size < viewModel.tasks.size
-    val activeAiTasks = if (hasPartialProgress && aiOnlyUnsolved) unsolvedTasks else viewModel.tasks
-
-    fun refreshAiAssetsFor(targetTasks: List<CdzTask>) {
-        val extracted = collectCdzImages(targetTasks)
-        aiImageCount = extracted.imagesArray.size
-        aiPreparedAssets = null
-        if (aiImageCount > 0 && !aiPreparingImages) {
-            aiPreparingImages = true
-            coroutineScope.launch {
-                try {
-                    aiPreparedAssets = prepareNativeCdzAiAssets(
-                        pageUrl = pageUrl,
-                        tasks = targetTasks,
-                    )
-                } finally {
-                    aiPreparingImages = false
-                }
-            }
-        }
-    }
-    val aiEndpoint = remember { viewModel.aiEndpoints.activeReadyEndpoint() }
-    val aiRepository = remember { AiRepository() }
-    var aiSolving by remember { mutableStateOf(false) }
-    var aiStreaming by remember { mutableStateOf(false) }
-    var hasCachedAiResponse by remember(viewModel.attemptId) { mutableStateOf(false) }
 
     fun resultUrl(attemptId: Long) =
         "${CdzSolveClient.BASE}/exam/challenge/${viewModel.challengeCode}/attempt/$attemptId"
-
-    fun solveWithAi(force: Boolean = false) {
-        val endpoint = aiEndpoint ?: return
-        if (aiSolving || viewModel.busy || viewModel.tasks.isEmpty()) return
-        if (!force && hasCachedAiResponse && aiScriptText.isNotBlank()) {
-            aiSheetVisible = true
-            return
-        }
-        aiSolving = true
-        aiStreaming = true
-        aiSheetVisible = true
-        aiScriptText = ""
-        aiReport = null
-        aiExportFeedback = null
-        hasCachedAiResponse = false
-        coroutineScope.launch {
-            val scriptBuilder = StringBuilder()
-            val deltaChannel = Channel<String>(Channel.UNLIMITED)
-            var finalAnswerApplied = false
-            val flusherJob = launch(Dispatchers.Main.immediate) {
-                for (firstDelta in deltaChannel) {
-                    scriptBuilder.append(firstDelta)
-                    while (true) {
-                        val nextDelta = deltaChannel.tryReceive().getOrNull() ?: break
-                        scriptBuilder.append(nextDelta)
-                    }
-                    aiScriptText = scriptBuilder.toString()
-                    delay(70L)
-                }
-            }
-
-            fun flushFinalSnap() {
-                if (finalAnswerApplied) return
-                while (true) {
-                    val nextDelta = deltaChannel.tryReceive().getOrNull() ?: break
-                    scriptBuilder.append(nextDelta)
-                }
-                if (scriptBuilder.isNotEmpty()) {
-                    aiScriptText = scriptBuilder.toString()
-                }
-            }
-
-            try {
-                val tasks = activeAiTasks
-                val prompt = withContext(Dispatchers.Default) {
-                    val extracted = collectCdzImages(tasks)
-                    buildCdzPromptText(
-                        title = title,
-                        tasks = tasks,
-                        mode = CdzPromptMode.SCRIPT,
-                        copiedImagesCount = 0,
-                        failedImageLinks = emptyList(),
-                        imageTagsByTask = extracted.imageTagsByTask,
-                    )
-                }
-                val aiResult = aiRepository.completeStreaming(endpoint, prompt) { delta ->
-                    deltaChannel.trySend(delta)
-                }
-                deltaChannel.close()
-                flusherJob.cancel()
-                if (aiResult.isFailure) {
-                    flushFinalSnap()
-                    finalAnswerApplied = true
-                    aiStreaming = false
-                    val failure = aiResult.exceptionOrNull()
-                    val text = "ИИ: ${failure?.message ?: "ошибка запроса"}"
-                    aiReport = CdzAiBatchSaveReport(
-                        savedCount = 0,
-                        totalAttempted = 0,
-                        warnings = emptyList(),
-                        fatalError = text,
-                    )
-                    snackbar.showSnackbar(text)
-                    return@launch
-                }
-                aiStreaming = false
-                val answer = aiResult.getOrThrow()
-                aiScriptText = answer
-                finalAnswerApplied = true
-                hasCachedAiResponse = true
-                aiApplyingScript = true
-                val delayPerTaskSec = if (viewModel.aiGradualInsert) {
-                    viewModel.aiPerTaskDelaySec(tasks.size)
-                } else {
-                    0
-                }
-                val report = viewModel.applyAndSaveAiScriptAnswers(
-                    rawScript = answer,
-                    targetTasks = tasks,
-                    delayPerTaskSec = delayPerTaskSec,
-                )
-                aiReport = report
-                val message = report.fatalError
-                    ?: "ИИ сохранил ${report.savedCount} из ${report.totalAttempted}"
-                snackbar.showSnackbar(message)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                val text = "ИИ: ${failure.message ?: "ошибка запроса"}"
-                aiReport = CdzAiBatchSaveReport(
-                    savedCount = 0,
-                    totalAttempted = 0,
-                    warnings = emptyList(),
-                    fatalError = text,
-                )
-                snackbar.showSnackbar(text)
-            } finally {
-                deltaChannel.close()
-                flusherJob.cancel()
-                flushFinalSnap()
-                aiStreaming = false
-                aiApplyingScript = false
-                aiSolving = false
-            }
-        }
-    }
 
     LaunchedEffect(viewModel.message) {
         val text = viewModel.message ?: return@LaunchedEffect
@@ -331,20 +172,8 @@ fun CdzNativeScreen(
                 CdzHeader(
                     title = title,
                     showHistory = viewModel.phase != CdzPhase.Loading,
-                    showCopyAi = viewModel.phase == CdzPhase.Game && viewModel.tasks.isNotEmpty(),
-                    exportingAi = aiPreparingImages && !aiSheetVisible,
-                    showAiSolve = aiEndpoint != null &&
-                        viewModel.phase == CdzPhase.Game &&
-                        viewModel.tasks.isNotEmpty(),
-                    solvingAi = aiSolving,
-                    onAiSolve = { solveWithAi(force = false) },
                     hasWallpaper = hasWallpaper,
                     onClose = ::requestClose,
-                    onCopyForAi = {
-                        aiExportFeedback = null
-                        aiSheetVisible = true
-                        refreshAiAssetsFor(activeAiTasks)
-                    },
                     onHistory = viewModel::showHistory,
                     onRefresh = viewModel::openChallenge,
                     onOpenInBrowser = onOpenInBrowser,
@@ -551,114 +380,6 @@ fun CdzNativeScreen(
             )
         }
 
-        ProvideOpaqueCdzSurfaces {
-            CdzAiAssistantSheet(
-                visible = aiSheetVisible,
-                taskCount = viewModel.tasks.size,
-                unsolvedCount = unsolvedTasks.size,
-                onlyUnsolved = aiOnlyUnsolved,
-                onOnlyUnsolvedChange = { enabled ->
-                    aiOnlyUnsolved = enabled
-                    aiExportFeedback = null
-                    val nextTasks = if (hasPartialProgress && enabled) unsolvedTasks else viewModel.tasks
-                    refreshAiAssetsFor(nextTasks)
-                },
-                imageCount = aiImageCount,
-                preparedImagesCount = aiPreparedAssets?.preparedImages?.size ?: 0,
-                preparingImages = aiPreparingImages,
-                promptMode = aiPromptMode,
-                onPromptModeChange = { aiPromptMode = it },
-                exportFeedback = aiExportFeedback,
-                onExport = { mode, destination ->
-                    coroutineScope.launch {
-                        val status = performCdzAiExport(
-                            title = title,
-                            tasks = activeAiTasks,
-                            mode = mode,
-                            assets = aiPreparedAssets,
-                            destination = destination,
-                        )
-                        aiExportFeedback = status
-                        showPlatformToast(status)
-                    }
-                },
-                scriptText = aiScriptText,
-                onScriptTextChange = {
-                    aiScriptText = it
-                    if (aiReport != null) aiReport = null
-                },
-                onPasteScript = {
-                    val pasted = clipboardManager.getText()?.text.orEmpty()
-                    if (pasted.isBlank()) {
-                        showPlatformToast("В буфере обмена нет текста")
-                    } else {
-                        aiScriptText = pasted
-                        aiReport = null
-                    }
-                },
-                onClearScript = {
-                    aiScriptText = ""
-                    aiReport = null
-                    hasCachedAiResponse = false
-                },
-                applyingScript = aiApplyingScript,
-                streaming = aiStreaming,
-                delayedSendStatus = viewModel.delayedSendStatus,
-                autoSolveDurationMinutes = viewModel.autoSolveDurationMinutes,
-                onAutoSolveDurationChange = viewModel::setAutoSolveDuration,
-                aiGradualInsert = viewModel.aiGradualInsert,
-                onAiGradualInsertChange = viewModel::updateAiGradualInsert,
-                onRegenerateAi = if (aiEndpoint != null) {
-                    { solveWithAi(force = true) }
-                } else {
-                    null
-                },
-                onApplyScript = {
-                    if (aiApplyingScript || aiStreaming || aiScriptText.isBlank()) {
-                        return@CdzAiAssistantSheet
-                    }
-                    aiApplyingScript = true
-                    aiReport = null
-                    coroutineScope.launch {
-                        try {
-                            val res = viewModel.applyAndSaveAiScriptAnswers(aiScriptText, activeAiTasks)
-                            aiReport = res
-                            if (res.fatalError == null && res.savedCount > 0) {
-                                showPlatformToast("Сохранено ответов: ${res.savedCount} из ${res.totalAttempted}")
-                            }
-                        } finally {
-                            aiApplyingScript = false
-                        }
-                    }
-                },
-                onApplyScriptDelayed = {
-                    if (aiApplyingScript || aiStreaming || aiScriptText.isBlank()) {
-                        return@CdzAiAssistantSheet
-                    }
-                    aiApplyingScript = true
-                    aiReport = null
-                    coroutineScope.launch {
-                        try {
-                            val delaySec = viewModel.aiPerTaskDelaySec(activeAiTasks.size)
-                            val res = viewModel.applyAndSaveAiScriptAnswers(
-                                rawScript = aiScriptText,
-                                targetTasks = activeAiTasks,
-                                delayPerTaskSec = delaySec,
-                            )
-                            aiReport = res
-                            if (res.fatalError == null && res.savedCount > 0) {
-                                showPlatformToast("Сохранено ответов: ${res.savedCount} из ${res.totalAttempted}")
-                            }
-                        } finally {
-                            aiApplyingScript = false
-                        }
-                    }
-                },
-                report = aiReport,
-                onDismiss = { aiSheetVisible = false },
-            )
-        }
-
         if (timerDialogVisible) {
             CdzAutoFinishTimerDialog(
                 isActive = viewModel.autoFinishActive,
@@ -685,15 +406,9 @@ fun CdzNativeScreen(
 internal fun CdzHeader(
     title: String,
     showHistory: Boolean,
-    showCopyAi: Boolean,
-    exportingAi: Boolean = false,
-    showAiSolve: Boolean = false,
-    solvingAi: Boolean = false,
-    onAiSolve: () -> Unit = {},
     applyStatusBarPadding: Boolean = true,
     hasWallpaper: Boolean = false,
     onClose: () -> Unit,
-    onCopyForAi: () -> Unit,
     onHistory: () -> Unit,
     onRefresh: () -> Unit,
     onOpenInBrowser: (() -> Unit)? = null,
@@ -740,32 +455,6 @@ internal fun CdzHeader(
                     }
                 },
                 actions = {
-                    if (showAiSolve) {
-                        ExpressiveIconButton(
-                            tooltipText = "Решить через ИИ",
-                            enabled = !solvingAi,
-                            onClick = onAiSolve,
-                        ) {
-                            if (solvingAi) {
-                                M3CircularWavyLoader(size = 20.dp)
-                            } else {
-                                Icon(Icons.Rounded.Bolt, contentDescription = "Решить через ИИ")
-                            }
-                        }
-                    }
-                    if (showCopyAi) {
-                        ExpressiveIconButton(
-                            tooltipText = "Копировать задания для ИИ",
-                            enabled = !exportingAi,
-                            onClick = onCopyForAi,
-                        ) {
-                            if (exportingAi) {
-                                M3CircularWavyLoader(size = 20.dp)
-                            } else {
-                                AiCopyTasksIcon()
-                            }
-                        }
-                    }
                     if (showHistory) {
                         ExpressiveIconButton(
                             tooltipText = "История попыток",

@@ -2,21 +2,20 @@ package ru.mesh.expressive.data.local
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import ru.mesh.expressive.data.remote.RegionRegistry
 import ru.mesh.expressive.data.remote.meshJson
 
 expect suspend fun collectPlatformWebViewCookies(urls: List<String>): Map<String, String>
 
 /**
- * Единый снимок cookie-сессии для протокольных запросов, которым нужен
- * cookie jar, а не только Bearer-токен.
+ * Единый снимок cookie-сессии для протокольных запросов (ЦДЗ и др.).
  */
 object CookieJarStore {
 
     private val cookieUrls = listOf(
-        "https://school.mos.ru",
-        "https://login.mos.ru",
-        "https://uchebnik.mos.ru",
-        "https://id.mos.ru"
+        RegionRegistry.DAGESTAN.apiSchoolUrl,
+        RegionRegistry.DAGESTAN.apiBaseUrl,
+        "https://uchebnik.mos.ru"
     )
 
     internal fun parseAuthCookies(raw: String?): Map<String, String> {
@@ -48,7 +47,6 @@ object CookieJarStore {
 
     internal fun webLoginCookies(
         token: String?,
-        isCollege: Boolean,
         studentPersonId: String?,
     ): Map<String, String> {
         val bearer = token
@@ -58,11 +56,7 @@ object CookieJarStore {
         if (bearer.isBlank()) return emptyMap()
         val cookies = LinkedHashMap<String, String>()
         cookies["aupd_token"] = bearer
-        cookies["aupd_current_role"] = when {
-            isCollege -> "2:${ru.mesh.expressive.data.remote.RegionRegistry.collegeRoleId}"
-            ru.mesh.expressive.data.remote.RegionRegistry.collegeRoleId == "2" -> "2:2"
-            else -> "2:1"
-        }
+        cookies["aupd_current_role"] = "2:1"
         studentPersonId?.trim()?.takeIf { it.isNotBlank() }?.let {
             cookies["student_person_id"] = it
         }
@@ -72,10 +66,9 @@ object CookieJarStore {
     internal fun mergeWebLoginCookies(
         cookies: MutableMap<String, String>,
         token: String?,
-        isCollege: Boolean,
         studentPersonId: String?,
     ) {
-        webLoginCookies(token, isCollege, studentPersonId).forEach { (name, value) ->
+        webLoginCookies(token, studentPersonId).forEach { (name, value) ->
             if (name == "aupd_token") {
                 cookies[name] = value
             } else if (!cookies.containsKey(name)) {
@@ -88,14 +81,8 @@ object CookieJarStore {
         withContext(Dispatchers.Main) {
             val cookies = LinkedHashMap<String, String>()
             cookies.putAll(parseAuthCookies(sessionManager.authCookies))
-            val region = runCatching { sessionManager.getActiveRegion() }.getOrNull()
-            val urls = buildList {
-                addAll(cookieUrls)
-                region?.let {
-                    add(it.apiSchoolUrl)
-                    add(it.apiBaseUrl)
-                }
-            }.map { it.trim().trimEnd('/') }
+            val urls = cookieUrls
+                .map { it.trim().trimEnd('/') }
                 .filter { it.startsWith("http://") || it.startsWith("https://") }
                 .distinct()
             runCatching {
@@ -104,7 +91,6 @@ object CookieJarStore {
             mergeWebLoginCookies(
                 cookies = cookies,
                 token = sessionManager.authToken,
-                isCollege = region?.isCollege == true,
                 studentPersonId = sessionManager.cachedProfile?.contingentGuid,
             )
             cookies

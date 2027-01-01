@@ -587,11 +587,7 @@ class CdzSolveClient private constructor(
             var lrsParamDonor = derived ?: trimmedStart
             val schoolBaseUrl = region.authBaseUrl.ifBlank { "https://school.mos.ru" }.trimEnd('/')
             val schoolHost = runCatching { URLBuilder(schoolBaseUrl).host }.getOrNull().orEmpty()
-            val roleValue = if (region.isCollege || sessionManager.oauthClientScopeIsCollege) {
-                "2:${sessionManager.collegeRoleId}"
-            } else {
-                "2:1"
-            }
+            val roleValue = "2:1"
             val personIdStr = sessionManager.cachedProfile?.contingentGuid
                 ?.takeIf { it.isNotBlank() }
                 ?: sessionManager.personId.takeIf { it > 0L }?.toString()
@@ -741,25 +737,6 @@ class CdzSolveClient private constructor(
                                     ?.removePrefix("Bearer ")
                                     ?.trim()
                                     ?.takeIf { it.isNotBlank() }
-                            }.getOrNull() ?: runCatching {
-                                val refreshJar = LinkedHashMap<String, String>().apply {
-                                    sessionManager.authCookies?.let {
-                                        putAll(ru.mesh.expressive.data.local.CookieRefresh.parseJar(it))
-                                    }
-                                    putAll(jar)
-                                    if (this["aupd_token"].isNullOrBlank() && rawToken.isNotBlank()) {
-                                        put("aupd_token", rawToken)
-                                    }
-                                }
-                                val cookieRes = ru.mesh.expressive.data.local.CookieRefresh.refresh(refreshJar)
-                                if (cookieRes != null) {
-                                    jar.putAll(cookieRes.jar)
-                                    sessionManager.authCookies = ru.mesh.expressive.data.local.CookieRefresh.jarToJson(cookieRes.jar)
-                                    sessionManager.authToken = cookieRes.token
-                                    cookieRes.token.removePrefix("Bearer ").trim().takeIf { it.isNotBlank() }
-                                } else {
-                                    null
-                                }
                             }.getOrNull()
                             if (!refreshed.isNullOrBlank()) {
                                 ru.mesh.expressive.data.local.CookieRefresh.parseJar(sessionManager.authCookies).let {

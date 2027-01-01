@@ -60,8 +60,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import org.jetbrains.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import ru.mesh.expressive.data.ai.AiEndpoint
-import ru.mesh.expressive.data.ai.AiEndpointStore
 import ru.mesh.expressive.data.model.PrivacyMaskCategory
 import ru.mesh.expressive.ui.components.*
 import ru.mesh.expressive.ui.components.searchHighlight
@@ -88,13 +86,11 @@ fun SettingsScreen(
     val profile by viewModel.studentProfile.collectAsState()
     val isCompactSchedule by viewModel.isCompactSchedule.collectAsState()
     val showWeightedGpa by viewModel.showWeightedGpa.collectAsState()
-    val hideCompletedQuests by viewModel.hideCompletedQuests.collectAsState()
     val enableSpringPhysics by viewModel.enableSpringPhysics.collectAsState()
     val hideEmptyScheduleDays by viewModel.hideEmptyScheduleDays.collectAsState()
     val hideExtraActivities by viewModel.hideExtraActivities.collectAsState()
     val gpaTargetScore by viewModel.gpaTargetScore.collectAsState()
     val autoRefreshMinutes by viewModel.autoRefreshMinutes.collectAsState()
-    val gamification by viewModel.gamificationProfile.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val themeMode by viewModel.themeMode.collectAsState()
     val visualStyle by viewModel.visualStyle.collectAsState()
@@ -132,9 +128,7 @@ fun SettingsScreen(
     val dockOpacity by viewModel.dockOpacity.collectAsState()
     val dockTabs by viewModel.dockTabs.collectAsState()
     val drawerVisibleTabs by viewModel.drawerVisibleTabs.collectAsState()
-    val isCollegeRegion by viewModel.isCollegeRegion.collectAsState()
     val cookieSessionLogin by viewModel.cookieSessionLogin.collectAsState()
-    val customClubs by viewModel.customClubs.collectAsState()
 
     var showTokenDialog by remember { mutableStateOf(false) }
     var showResetConfirmDialog by remember { mutableStateOf(false) }
@@ -146,15 +140,6 @@ fun SettingsScreen(
     var showAppFontDialog by remember { mutableStateOf(false) }
     var showDrawerVisibilityDialog by remember { mutableStateOf(false) }
     var showGpaTargetDialog by remember { mutableStateOf(false) }
-    var showCustomClubDialog by remember { mutableStateOf(false) }
-    var editingClub by remember { mutableStateOf<ru.mesh.expressive.data.model.CustomClubItem?>(null) }
-    val aiStore = remember(viewModel) { AiEndpointStore(viewModel.sessionManager) }
-    var aiConfig by remember { mutableStateOf(aiStore.load()) }
-    var aiEditorVisible by remember { mutableStateOf(false) }
-    var aiEditingEndpoint by remember { mutableStateOf<AiEndpoint?>(null) }
-    var aiDeletingEndpoint by remember { mutableStateOf<AiEndpoint?>(null) }
-    var aiGradualCdzInsert by remember { mutableStateOf(viewModel.sessionManager.aiGradualCdzInsert) }
-    var aiGradualCdzMinutes by remember { mutableIntStateOf(viewModel.sessionManager.aiGradualCdzMinutes) }
 
     val launchWallpaperPicker = rememberImagePickerLauncher { pathOrUri ->
         if (pathOrUri != null) {
@@ -177,7 +162,6 @@ fun SettingsScreen(
             "GENERAL" to "Общее",
             "APPEARANCE" to "Вид",
             "STUDY" to "Учёба",
-            "AI" to "ИИ",
             "NOTIFICATIONS" to "Уведомления"
         )
     }
@@ -236,7 +220,6 @@ fun SettingsScreen(
                         "GENERAL" -> Icons.Rounded.Settings
                         "APPEARANCE" -> Icons.Rounded.Palette
                         "STUDY" -> Icons.Rounded.School
-                        "AI" -> Icons.Rounded.AutoAwesome
                         "NOTIFICATIONS" -> Icons.Rounded.Notifications
                         else -> Icons.Rounded.Settings
                     }
@@ -1193,23 +1176,6 @@ fun SettingsScreen(
             }
         }
 
-        // 3.5. Section: Мои кружки и секции
-        item {
-            CustomClubsSettingsSection(
-                clubs = customClubs,
-                onAddClub = {
-                    editingClub = null
-                    showCustomClubDialog = true
-                },
-                onEditClub = { club ->
-                    editingClub = club
-                    showCustomClubDialog = true
-                },
-                onToggleClub = { id, enabled -> viewModel.toggleCustomClubEnabled(id, enabled) },
-                onDeleteClub = { id -> viewModel.deleteCustomClub(id) }
-            )
-        }
-
         // 4. Section: Оценки и Успеваемость
         item {
             val dashboardGpaScope by viewModel.dashboardGpaScope.collectAsState()
@@ -1290,31 +1256,6 @@ fun SettingsScreen(
                         gpaTargetScore = gpaTargetScore,
                         onValueChange = { viewModel.setGpaTargetScore(it) },
                         onScoreClick = { showGpaTargetDialog = true }
-                    )
-                }
-            }
-        }
-
-        // 5. Section: Звезды и Автоматизация
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                SettingsSectionHeader("Звезды и Автоматизация")
-                ExpressiveSegmentedCard(index = 0, count = 2, highlighted = highlightedSettingKey == "cfg_updates") {
-                    SettingsToggleRow(
-                        icon = Icons.Rounded.Star,
-                        title = "Режим бесконечных звезд",
-                        subtitle = "Разблокирует все визуальные награды профиля (Dev)",
-                        isChecked = gamification.infiniteStarsOverride,
-                        onCheckedChange = { viewModel.toggleInfiniteStars(it) }
-                    )
-                }
-                ExpressiveSegmentedCard(index = 1, count = 2) {
-                    SettingsToggleRow(
-                        icon = Icons.Rounded.CheckCircleOutline,
-                        title = "Скрывать сданные задания",
-                        subtitle = "Оставлять в списке только активные задания за звезды",
-                        isChecked = hideCompletedQuests,
-                        onCheckedChange = { viewModel.toggleHideCompletedQuests(it) }
                     )
                 }
             }
@@ -1500,40 +1441,12 @@ fun SettingsScreen(
 
         } // end NOTIFICATIONS
 
-        if (selectedSettingsTab.first == "AI") {
-            aiSettingsItems(
-                config = aiConfig,
-                gradualCdzInsert = aiGradualCdzInsert,
-                onGradualCdzInsertChange = { enabled ->
-                    aiGradualCdzInsert = enabled
-                    viewModel.sessionManager.aiGradualCdzInsert = enabled
-                },
-                gradualCdzMinutes = aiGradualCdzMinutes,
-                onGradualCdzMinutesChange = { minutes ->
-                    aiGradualCdzMinutes = minutes
-                    viewModel.sessionManager.aiGradualCdzMinutes = minutes
-                },
-                onAdd = {
-                    aiEditingEndpoint = null
-                    aiEditorVisible = true
-                },
-                onEdit = { endpoint ->
-                    aiEditingEndpoint = endpoint
-                    aiEditorVisible = true
-                },
-                onDelete = { aiDeletingEndpoint = it },
-                onActivate = { endpoint ->
-                    aiConfig = aiStore.setActive(endpoint.id)
-                },
-            )
-        } // end AI
-
         if (selectedSettingsTab.first == "GENERAL") {
         // 4. Section: Сеть, помощь и диагностика
         item {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 SettingsSectionHeader("Сеть и диагностика")
-                ExpressiveSegmentedCard(index = 0, count = 3, highlighted = highlightedSettingKey == "cfg_dock") {
+                ExpressiveSegmentedCard(index = 0, count = 2, highlighted = highlightedSettingKey == "cfg_dock") {
                     SettingsToggleRow(
                         icon = Icons.Rounded.VpnLock,
                         title = "Обход VPN для МЭШ",
@@ -1542,7 +1455,7 @@ fun SettingsScreen(
                         onCheckedChange = { viewModel.toggleBypassVpn(it) }
                     )
                 }
-                ExpressiveSegmentedCard(index = 1, count = 3) {
+                ExpressiveSegmentedCard(index = 1, count = 2) {
                     SettingsActionRow(
                         icon = Icons.Rounded.BugReport,
                         title = "Скопировать логи диагностики",
@@ -1551,18 +1464,6 @@ fun SettingsScreen(
                             val dump = ru.mesh.expressive.util.RegionDiagnosticsLog.dump(viewModel.sessionManager)
                             clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(dump))
                             showPlatformToast("Логи скопированы (ФИО скрыто)")
-                        }
-                    )
-                }
-                ExpressiveSegmentedCard(index = 2, count = 3, highlighted = highlightedSettingKey == "cfg_notify") {
-                    SettingsActionRow(
-                        icon = Icons.Rounded.School,
-                        title = "Обучение и подсказки",
-                        subtitle = "Пройти интерактивный гид по приложению заново",
-                        onClick = {
-                            viewModel.restartOnboardingGuide()
-                            viewModel.selectTab(ru.mesh.expressive.ui.viewmodel.MainTab.DASHBOARD)
-                            showPlatformToast("Интерактивный гид запущен")
                         }
                     )
                 }
@@ -1697,11 +1598,8 @@ fun SettingsScreen(
     }
 
     if (showDockTabsDialog) {
-        val currentRegion = ru.mesh.expressive.data.remote.RegionRegistry.currentRegion
-        val allAvailableTabs = remember(currentRegion.rgn, isCollegeRegion) {
-            MainTab.entries.filter {
-                it != MainTab.AUTH && currentRegion.isDrawerTabSupported(it.name)
-            }
+        val allAvailableTabs = remember {
+            MainTab.entries.filter { it != MainTab.AUTH }
         }
         DockTabsEditorDialog(
             currentTabs = dockTabs,
@@ -1721,15 +1619,8 @@ fun SettingsScreen(
     }
 
     if (showDrawerVisibilityDialog) {
-        val currentRegion = ru.mesh.expressive.data.remote.RegionRegistry.currentRegion
-        val isGosuslugiProvider = currentRegion.isGosuslugiProvider
-        val allDrawerTabs = remember(currentRegion.rgn, isGosuslugiProvider, isCollegeRegion) {
-            buildAllDrawerTabs(
-                isCollegeRegion = isCollegeRegion,
-                isGosuslugiProvider = isGosuslugiProvider,
-                includeMoskvenok = true,
-                region = currentRegion
-            )
+        val allDrawerTabs = remember {
+            buildAllDrawerTabs()
         }
         DrawerVisibilityDialog(
             visibleTabs = drawerVisibleTabs,
@@ -1830,21 +1721,6 @@ fun SettingsScreen(
         )
     }
 
-    if (showCustomClubDialog) {
-        CustomClubEditorDialog(
-            existingClub = editingClub,
-            onDismiss = {
-                showCustomClubDialog = false
-                editingClub = null
-            },
-            onSave = { club ->
-                viewModel.saveCustomClub(club)
-                showCustomClubDialog = false
-                editingClub = null
-            }
-        )
-    }
-
     if (showAvatarDialog) {
         AlertDialog(
             onDismissRequest = { if (!isAvatarLoading) showAvatarDialog = false },
@@ -1939,10 +1815,8 @@ fun SettingsScreen(
                     Text(
                         text = if (profile.className.isNotBlank()) {
                             "${profile.className} класс"
-                        } else if (ru.mesh.expressive.data.remote.RegionRegistry.currentRegion.isMoscowRegion) {
-                            "Московская электронная школа"
                         } else {
-                            ru.mesh.expressive.data.remote.RegionRegistry.currentRegion.shortName
+                            ru.mesh.expressive.data.remote.RegionRegistry.DAGESTAN.shortName
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2011,28 +1885,6 @@ fun SettingsScreen(
                 }
             },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 1f)
-        )
-    }
-
-    if (aiEditorVisible) {
-        AiEndpointEditorDialog(
-            existing = aiEditingEndpoint,
-            onDismiss = { aiEditorVisible = false },
-            onSave = { endpoint ->
-                aiConfig = aiStore.upsert(endpoint)
-                aiEditorVisible = false
-            },
-        )
-    }
-
-    aiDeletingEndpoint?.let { endpoint ->
-        AiEndpointDeleteDialog(
-            endpoint = endpoint,
-            onDismiss = { aiDeletingEndpoint = null },
-            onConfirm = {
-                aiConfig = aiStore.delete(endpoint.id)
-                aiDeletingEndpoint = null
-            },
         )
     }
 }
@@ -2815,196 +2667,6 @@ private fun GpaTargetScoreDialog(
                 onClick = onDismiss,
                 shape = PillShape
             ) {
-                Text("Отмена")
-            }
-        },
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 1f)
-    )
-}
-
-@Composable
-fun CustomClubsSettingsSection(
-    clubs: List<ru.mesh.expressive.data.model.CustomClubItem>,
-    onAddClub: () -> Unit,
-    onEditClub: (ru.mesh.expressive.data.model.CustomClubItem) -> Unit,
-    onToggleClub: (String, Boolean) -> Unit,
-    onDeleteClub: (String) -> Unit
-) {
-    val dayShortMap = remember {
-        mapOf(1 to "ПН", 2 to "ВТ", 3 to "СР", 4 to "ЧТ", 5 to "ПТ", 6 to "СБ", 7 to "ВС")
-    }
-    val totalCards = clubs.size + 1
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        SettingsSectionHeader("Мои кружки и секции")
-        clubs.forEachIndexed { index, club ->
-            val daysLabel = club.daysOfWeek.sorted().mapNotNull { dayShortMap[it] }.joinToString(", ")
-            val timeLabel = if (club.endTime.isNotBlank()) "${club.startTime}–${club.endTime}" else club.startTime
-            val roomPart = club.room.takeIf { it.isNotBlank() }?.let { " • $it" } ?: ""
-            ExpressiveSegmentedCard(index = index, count = totalCards) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onEditClub(club) },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = club.title,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "$daysLabel • $timeLabel$roomPart",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ExpressiveSwitch(
-                            checked = club.isEnabled,
-                            onCheckedChange = { onToggleClub(club.id, it) }
-                        )
-                        IconButton(onClick = { onDeleteClub(club.id) }) {
-                            Icon(
-                                imageVector = Icons.Rounded.DeleteOutline,
-                                contentDescription = "Удалить кружок",
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        ExpressiveSegmentedCard(index = clubs.size, count = totalCards) {
-            FilledTonalButton(
-                onClick = onAddClub,
-                shape = PillShape,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Добавить кружок (после 16:50)")
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class, kotlin.uuid.ExperimentalUuidApi::class)
-@Composable
-fun CustomClubEditorDialog(
-    existingClub: ru.mesh.expressive.data.model.CustomClubItem?,
-    onDismiss: () -> Unit,
-    onSave: (ru.mesh.expressive.data.model.CustomClubItem) -> Unit
-) {
-    var title by remember(existingClub) { mutableStateOf(existingClub?.title ?: "") }
-    var selectedDays by remember(existingClub) { mutableStateOf(existingClub?.daysOfWeek ?: setOf(1, 3)) }
-    var startTime by remember(existingClub) { mutableStateOf(existingClub?.startTime?.ifBlank { "16:50" } ?: "16:50") }
-    var endTime by remember(existingClub) { mutableStateOf(existingClub?.endTime ?: "18:20") }
-    var room by remember(existingClub) { mutableStateOf(existingClub?.room ?: "") }
-
-    val dayOptions = remember {
-        listOf(1 to "ПН", 2 to "ВТ", 3 to "СР", 4 to "ЧТ", 5 to "ПТ", 6 to "СБ", 7 to "ВС")
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = if (existingClub == null) "Новый кружок" else "Редактировать кружок",
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Название кружка") },
-                    placeholder = { Text("Например: Робототехника") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Text(
-                    text = "Дни недели",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    dayOptions.forEach { (dow, label) ->
-                        val checked = dow in selectedDays
-                        ru.mesh.expressive.ui.components.M3ExpressiveToggleChip(
-                            selected = checked,
-                            onClick = {
-                                selectedDays = if (checked) selectedDays - dow else selectedDays + dow
-                            },
-                            label = label
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = startTime,
-                        onValueChange = { if (it.length <= 5) startTime = it },
-                        label = { Text("Начало") },
-                        placeholder = { Text("16:50") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = endTime,
-                        onValueChange = { if (it.length <= 5) endTime = it },
-                        label = { Text("Конец") },
-                        placeholder = { Text("18:20") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                OutlinedTextField(
-                    value = room,
-                    onValueChange = { room = it },
-                    label = { Text("Кабинет / место (необяз.)") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onSave(
-                        ru.mesh.expressive.data.model.CustomClubItem(
-                            id = existingClub?.id ?: kotlin.uuid.Uuid.random().toString(),
-                            title = title.trim(),
-                            daysOfWeek = selectedDays,
-                            startTime = startTime.trim().ifBlank { "16:50" },
-                            endTime = endTime.trim(),
-                            room = room.trim(),
-                            isEnabled = existingClub?.isEnabled ?: true
-                        )
-                    )
-                },
-                enabled = title.isNotBlank() && selectedDays.isNotEmpty(),
-                shape = PillShape
-            ) {
-                Text("Сохранить")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, shape = PillShape) {
                 Text("Отмена")
             }
         },

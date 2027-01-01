@@ -15,56 +15,6 @@ import ru.mesh.expressive.data.model.*
 import kotlin.concurrent.Volatile
 
 @Serializable
-data class WorksSortingDTO(
-    @SerialName("orderBy") val orderBy: String = "publishedAt",
-    @SerialName("direction") val direction: String = "DESC"
-)
-
-@Serializable
-data class WorksSearchRequest(
-    @SerialName("pagination") val pagination: PaginationDTO = PaginationDTO(),
-    @SerialName("sorting") val sorting: WorksSortingDTO? = null,
-    @SerialName("filters") val filters: WorksFiltersDTO = WorksFiltersDTO()
-)
-
-@Serializable
-data class PaginationDTO(
-    @SerialName("pageNumber") val pageNumber: Int = 1,
-    @SerialName("pageSize") val pageSize: Int = 20
-)
-
-@Serializable
-data class WorksFiltersDTO(
-    @SerialName("states") val states: List<String> = listOf("ACCESSIBLE"),
-    @SerialName("workTypeIds") val workTypeIds: List<Int>? = listOf(0),
-    @SerialName("parallelIds") val parallelIds: List<Int>? = null,
-    @SerialName("executionStatuses") val executionStatuses: List<String>? = null
-)
-
-@Serializable
-data class WorksSearchResponse(
-    @SerialName("content") val items: List<WorkItem> = emptyList()
-)
-
-@Serializable
-data class RewardsSearchResponse(
-    @SerialName("content") val items: List<RewardItem> = emptyList()
-)
-
-@Serializable
-data class RewardsSearchRequestBody(
-    @SerialName("pagination") val pagination: RewardsPaginationDTO = RewardsPaginationDTO(pageNumber = 1, pageSize = 50),
-    @SerialName("filters") val filters: RewardsFiltersDTO = RewardsFiltersDTO()
-)
-
-@Serializable
-data class RewardsFiltersDTO(
-    @SerialName("rewardTypes") val rewardTypes: List<String> = listOf("GIFT"),
-    @SerialName("statuses") val statuses: List<String> = listOf("ACTIVE"),
-    @SerialName("isEmptyHidden") val isEmptyHidden: Boolean = true
-)
-
-@Serializable
 data class WebProfileResponse(
     @SerialName("profile") val profile: WebUserProfile? = null,
     @SerialName("children") val children: List<WebChildData> = emptyList()
@@ -102,77 +52,6 @@ data class WebSchoolData(
     @SerialName("global_school_id") val globalSchoolId: Long? = null,
     @SerialName("name") val name: String? = null,
     @SerialName("short_name") val shortName: String? = null
-)
-
-@Serializable
-data class ClientBalanceResponse(
-    @SerialName("balance") val balance: Int? = null,
-    @SerialName("contractId") val contractId: Long? = null,
-    @SerialName("clientId") val clientId: JsonElement? = null,
-    @SerialName("expenseConstraints") val expenseConstraints: ExpenseConstraintsDTO? = null
-)
-
-@Serializable
-data class ExpenseConstraintsDTO(
-    @SerialName("expenseDayLimit") val expenseDayLimit: Double? = null,
-    @SerialName("balanceThreshold") val balanceThreshold: Double? = null
-)
-
-@Serializable
-data class OrdersHistoryResponse(
-    @SerialName("hasNext") val hasNext: Boolean = false,
-    @SerialName("orders") val orders: List<OrderItemDTO> = emptyList()
-)
-
-@Serializable
-data class OrderItemDTO(
-    @SerialName("orderId") val orderId: Long? = null,
-    @SerialName("orderType") val orderType: Int? = null,
-    @SerialName("status") val status: Int? = null,
-    @SerialName("onDate") val onDate: String? = null,
-    @SerialName("createdAt") val createdAt: String? = null,
-    @SerialName("deliveredAt") val deliveredAt: String? = null,
-    @SerialName("price") val price: Int? = null,
-    @SerialName("totalPrice") val totalPrice: Int? = null,
-    @SerialName("items") val items: List<OrderSubItemDTO> = emptyList()
-)
-
-@Serializable
-data class OrderSubItemDTO(
-    @SerialName("complex") val complex: ComplexDTO? = null,
-    @SerialName("dish") val dish: DishDTO? = null
-)
-
-@Serializable
-data class ComplexDTO(
-    @SerialName("name") val name: String? = null,
-    @SerialName("price") val price: Int? = null,
-    @SerialName("amount") val amount: Int? = null,
-    @SerialName("allowSelectItems") val allowSelectItems: Boolean? = null,
-    @SerialName("complexItems") val complexItems: List<ComplexItemDTO>? = null
-)
-
-@Serializable
-data class ComplexItemDTO(
-    @SerialName("id") val id: Long? = null,
-    @SerialName("name") val name: String? = null,
-    @SerialName("price") val price: Int? = null,
-    @SerialName("categoryName") val categoryName: String? = null,
-    @SerialName("amount") val amount: Int? = null
-)
-
-@Serializable
-data class DishDTO(
-    @SerialName("id") val id: Long? = null,
-    @SerialName("name") val name: String? = null,
-    @SerialName("price") val price: Int? = null,
-    @SerialName("amount") val amount: Int? = null,
-    @SerialName("categoryName") val categoryName: String? = null
-)
-
-@Serializable
-data class DayBalanceResponse(
-    @SerialName("items") val items: List<MealTransaction> = emptyList()
 )
 
 @Serializable
@@ -502,23 +381,6 @@ class MeshProfileInfoApi(private val client: HttpClient) {
             "X-Skip-Unauth-Notify" to skipUnauthNotify,
             "X-Force-Subsystem" to forceSubsystem,
             "X-Skip-Profeducation-Rewrite" to skipProfeducationRewrite
-        )
-    )
-
-    suspend fun getCollegeProfileInfo(
-        bearerToken: String,
-        authToken: String,
-        partnerSourceId: String = "MOBILE",
-        subsystem: String = "familypom"
-    ): ApiResponse<List<ProfileInfoItemDTO>> = executeMeshRequest(
-        client = client,
-        method = HttpMethod.Get,
-        rawUrl = "${base}api/profeducation/acl/v1/mod-acl/users/profile_info",
-        headersMap = mapOf(
-            "Authorization" to bearerToken,
-            "Auth-Token" to authToken,
-            "Partner-Source-Id" to partnerSourceId,
-            "x-mes-subsystem" to subsystem
         )
     )
 }
@@ -1066,44 +928,6 @@ class MeshFamilyMobileApi(private val client: HttpClient) {
         queryParams = listOf("attachment_ids" to attachmentIds.toString(), "type" to lessonType)
     )
 
-    suspend fun getStudentCard(
-        token: String,
-        profileId: Long = 0L,
-        subsystem: String = "familypom",
-        clientType: String = "diary-mobile",
-        studentId: Long
-    ): ApiResponse<StudentCardDTO> = executeMeshRequest(
-        client = client,
-        method = HttpMethod.Get,
-        rawUrl = "${base}student-card",
-        headersMap = mapOf(
-            "Authorization" to token,
-            "Profile-Id" to profileId.toString(),
-            "x-mes-subsystem" to subsystem,
-            "client-type" to clientType
-        ),
-        queryParams = listOf("student_id" to studentId.toString())
-    )
-
-    suspend fun createStudentCardQr(
-        token: String,
-        profileId: Long = 0L,
-        subsystem: String = "familypom",
-        clientType: String = "diary-mobile",
-        studentId: Long
-    ): ApiResponse<StudentCardQrDTO> = executeMeshRequest(
-        client = client,
-        method = HttpMethod.Post,
-        rawUrl = "${base}student-card/qr",
-        headersMap = mapOf(
-            "Authorization" to token,
-            "Profile-Id" to profileId.toString(),
-            "x-mes-subsystem" to subsystem,
-            "client-type" to clientType
-        ),
-        queryParams = listOf("student_id" to studentId.toString())
-    )
-
     suspend fun getFinalMarksV2(
         token: String,
         profileId: Long,
@@ -1154,58 +978,6 @@ class MeshFamilyMobileApi(private val client: HttpClient) {
             "client-type" to clientType
         ),
         queryParams = listOf("student_id" to studentId.toString())
-    )
-
-    suspend fun getAttestation(
-        token: String,
-        profileId: Long,
-        subsystem: String = "familypom",
-        clientType: String = "diary-mobile",
-        studentId: Long,
-        attestationForms: List<String>,
-        academicYearId: Int? = null,
-        isCurrentYear: Boolean? = null
-    ): ApiResponse<AttestationResponseDTO> = executeMeshRequest(
-        client = client,
-        method = HttpMethod.Get,
-        rawUrl = "${base}attestation",
-        headersMap = mapOf(
-            "Authorization" to token,
-            "Profile-Id" to profileId.toString(),
-            "x-mes-subsystem" to subsystem,
-            "client-type" to clientType
-        ),
-        queryParams = buildList {
-            add("student_id" to studentId.toString())
-            attestationForms.forEach { add("attestation_forms" to it) }
-            academicYearId?.let { add("academic_year_id" to it.toString()) }
-            isCurrentYear?.let { add("is_current_year" to it.toString()) }
-        }
-    )
-
-    suspend fun getAttestationFile(
-        token: String,
-        profileId: Long,
-        subsystem: String = "familypom",
-        clientType: String = "diary-mobile",
-        studentId: Long,
-        personId: String,
-        schoolId: Long
-    ): ApiResponse<ByteArray> = executeMeshRequest(
-        client = client,
-        method = HttpMethod.Get,
-        rawUrl = "${base}attestation/file",
-        headersMap = mapOf(
-            "Authorization" to token,
-            "Profile-Id" to profileId.toString(),
-            "x-mes-subsystem" to subsystem,
-            "client-type" to clientType
-        ),
-        queryParams = listOf(
-            "student_id" to studentId.toString(),
-            "person_id" to personId,
-            "school_id" to schoolId.toString()
-        )
     )
 
     suspend fun getScheduleShort(
@@ -1502,119 +1274,6 @@ class MeshGamificationApi(private val client: HttpClient) {
         queryParams = listOf("personId" to personId)
     )
 
-    suspend fun claimSystemGift(
-        token: String,
-        profileId: Long,
-        subsystem: String = "familymp",
-        clientType: String = "diary-mobile"
-    ): ApiResponse<Unit> = executeMeshRequest(
-        client = client,
-        method = HttpMethod.Post,
-        rawUrl = "${base}rewards/system_gift",
-        headersMap = mapOf(
-            "Authorization" to token,
-            "Profile-id" to profileId.toString(),
-            "X-Mes-Subsystem" to subsystem,
-            "client-type" to clientType
-        )
-    )
-
-    suspend fun searchWorks(
-        token: String,
-        profileId: Long,
-        subsystem: String = "familymp",
-        clientType: String = "diary-mobile",
-        gamificationProfileId: String,
-        request: WorksSearchRequest = WorksSearchRequest()
-    ): ApiResponse<WorksSearchResponse> = executeMeshRequest(
-        client = client,
-        method = HttpMethod.Post,
-        rawUrl = "${base}profiles/$gamificationProfileId/works/search",
-        headersMap = mapOf(
-            "Authorization" to token,
-            "Profile-id" to profileId.toString(),
-            "X-Mes-Subsystem" to subsystem,
-            "client-type" to clientType
-        ),
-        bodyObj = request
-    )
-
-    suspend fun getWorkDetails(
-        token: String,
-        profileId: Long,
-        subsystem: String = "familymp",
-        clientType: String = "diary-mobile",
-        gamificationProfileId: String,
-        workId: String
-    ): ApiResponse<WorkItem> = executeMeshRequest(
-        client = client,
-        method = HttpMethod.Get,
-        rawUrl = "${base}profiles/$gamificationProfileId/works/$workId",
-        headersMap = mapOf(
-            "Authorization" to token,
-            "Profile-id" to profileId.toString(),
-            "X-Mes-Subsystem" to subsystem,
-            "client-type" to clientType
-        )
-    )
-
-    suspend fun joinWork(
-        token: String,
-        profileId: Long,
-        subsystem: String = "familymp",
-        clientType: String = "diary-mobile",
-        gamificationProfileId: String,
-        workId: String
-    ): ApiResponse<Unit> = executeMeshRequest(
-        client = client,
-        method = HttpMethod.Post,
-        rawUrl = "${base}profiles/$gamificationProfileId/works/$workId",
-        headersMap = mapOf(
-            "Authorization" to token,
-            "Profile-id" to profileId.toString(),
-            "X-Mes-Subsystem" to subsystem,
-            "client-type" to clientType
-        )
-    )
-
-    suspend fun updateWorkPoints(
-        token: String,
-        profileId: Long,
-        subsystem: String = "familymp",
-        clientType: String = "diary-mobile",
-        gamificationProfileId: String,
-        workId: String
-    ): ApiResponse<Unit> = executeMeshRequest(
-        client = client,
-        method = HttpMethod.Patch,
-        rawUrl = "${base}profiles/$gamificationProfileId/works/$workId/points",
-        headersMap = mapOf(
-            "Authorization" to token,
-            "Profile-id" to profileId.toString(),
-            "X-Mes-Subsystem" to subsystem,
-            "client-type" to clientType
-        )
-    )
-
-    suspend fun searchRewards(
-        token: String,
-        profileId: Long,
-        subsystem: String = "familymp",
-        clientType: String = "diary-mobile",
-        request: RewardsSearchRequestBody = RewardsSearchRequestBody()
-    ): ApiResponse<RewardsSearchResponse> = executeMeshRequest(
-        client = client,
-        method = HttpMethod.Post,
-        rawUrl = "${base}rewards/search",
-        headersMap = mapOf(
-            "Authorization" to token,
-            "Profile-id" to profileId.toString(),
-            "X-Mes-Subsystem" to subsystem,
-            "client-type" to clientType
-        ),
-        bodyObj = request
-    )
-
     suspend fun getPersonsRating(
         token: String,
         profileId: Long,
@@ -1652,88 +1311,6 @@ class MeshGamificationApi(private val client: HttpClient) {
         ),
         bodyObj = request
     )
-
-    suspend fun searchClasses(
-        token: String,
-        profileId: Long,
-        subsystem: String = "familymp",
-        clientType: String = "diary-mobile",
-        request: ClassesSearchRequestBody
-    ): ApiResponse<List<SchoolClassSearchItem>> = executeMeshRequest(
-        client = client,
-        method = HttpMethod.Post,
-        rawUrl = "${base}classes/search",
-        headersMap = mapOf(
-            "Authorization" to token,
-            "Profile-id" to profileId.toString(),
-            "X-Mes-Subsystem" to subsystem,
-            "client-type" to clientType
-        ),
-        bodyObj = request
-    )
-
-    suspend fun getPersonByGamificationId(
-        token: String,
-        profileId: Long,
-        subsystem: String = "familymp",
-        clientType: String = "diary-mobile",
-        gamificationId: String
-    ): ApiResponse<PersonSearchItem> = executeMeshRequest(
-        client = client,
-        method = HttpMethod.Get,
-        rawUrl = "${base}persons",
-        headersMap = mapOf(
-            "Authorization" to token,
-            "Profile-id" to profileId.toString(),
-            "X-Mes-Subsystem" to subsystem,
-            "client-type" to clientType
-        ),
-        queryParams = listOf("gamificationId" to gamificationId)
-    )
-
-    suspend fun sendRewardGift(
-        token: String,
-        profileId: Long,
-        subsystem: String = "familymp",
-        clientType: String = "diary-mobile",
-        senderProfileId: String,
-        rewardId: String,
-        request: SendRewardGiftRequest
-    ): ApiResponse<Unit> = executeMeshRequest(
-        client = client,
-        method = HttpMethod.Post,
-        rawUrl = "${base}profiles/$senderProfileId/rewards/$rewardId",
-        headersMap = mapOf(
-            "Authorization" to token,
-            "Profile-id" to profileId.toString(),
-            "X-Mes-Subsystem" to subsystem,
-            "client-type" to clientType
-        ),
-        bodyObj = request
-    )
-
-    suspend fun getProfileRewards(
-        token: String,
-        profileId: Long,
-        subsystem: String = "familymp",
-        clientType: String = "diary-mobile",
-        profileIdPath: String,
-        from: String? = null,
-        to: String? = null,
-        request: ProfileRewardsRequestBody = ProfileRewardsRequestBody()
-    ): ApiResponse<ProfileRewardsResponse> = executeMeshRequest(
-        client = client,
-        method = HttpMethod.Post,
-        rawUrl = "${base}profiles/$profileIdPath/rewards",
-        headersMap = mapOf(
-            "Authorization" to token,
-            "Profile-id" to profileId.toString(),
-            "X-Mes-Subsystem" to subsystem,
-            "client-type" to clientType
-        ),
-        queryParams = listOf("from" to from, "to" to to),
-        bodyObj = request
-    )
 }
 
 class MeshPartnerLaunchApi(private val client: HttpClient) {
@@ -1756,132 +1333,6 @@ class MeshPartnerLaunchApi(private val client: HttpClient) {
             "client-type" to clientType
         ),
         queryParams = listOf("material_id" to materialId, "work_id" to workId)
-    )
-}
-
-class MeshMealsApi(private val client: HttpClient) {
-    private val base = "https://school.mos.ru/api/food/meals/v3/"
-
-    suspend fun getBalance(
-        token: String,
-        subsystem: String = "familymp",
-        clientType: String = "diary-mobile",
-        clientIds: String
-    ): ApiResponse<List<ClientBalanceResponse>> = executeMeshRequest(
-        client = client,
-        method = HttpMethod.Get,
-        rawUrl = "${base}clients/balance",
-        headersMap = mapOf(
-            "Authorization" to token,
-            "X-Mes-Subsystem" to subsystem,
-            "client-type" to clientType
-        ),
-        queryParams = listOf("clientIds" to clientIds)
-    )
-
-    suspend fun getOrders(
-        token: String,
-        subsystem: String = "familymp",
-        clientType: String = "diary-mobile",
-        clientId: String,
-        from: String,
-        to: String,
-        limit: Int? = null,
-        orderType: List<Int>? = null,
-        status: List<Int>? = null
-    ): ApiResponse<OrdersHistoryResponse> = executeMeshRequest(
-        client = client,
-        method = HttpMethod.Get,
-        rawUrl = "${base}orders",
-        headersMap = mapOf(
-            "Authorization" to token,
-            "X-Mes-Subsystem" to subsystem,
-            "client-type" to clientType
-        ),
-        queryParams = buildList {
-            add("clientId" to clientId)
-            add("from" to from)
-            add("to" to to)
-            limit?.let { add("limit" to it.toString()) }
-            orderType?.forEach { add("orderType" to it.toString()) }
-            status?.forEach { add("status" to it.toString()) }
-        }
-    )
-
-    suspend fun getComplexMenu(
-        token: String,
-        subsystem: String = "familymp",
-        clientType: String = "diary-mobile",
-        clientId: String,
-        from: String,
-        to: String,
-        withPreorder: String = "in"
-    ): ApiResponse<JsonElement> = executeMeshRequest(
-        client = client,
-        method = HttpMethod.Get,
-        rawUrl = "${base}menu/complexes",
-        headersMap = mapOf(
-            "Authorization" to token,
-            "X-Mes-Subsystem" to subsystem,
-            "client-type" to clientType
-        ),
-        queryParams = listOf("clientId" to clientId, "from" to from, "to" to to, "withPreorder" to withPreorder)
-    )
-
-    suspend fun getBuffetMenu(
-        token: String,
-        subsystem: String = "familymp",
-        clientType: String = "diary-mobile",
-        clientId: String,
-        from: String,
-        to: String,
-        withFoodbox: String = "in"
-    ): ApiResponse<JsonElement> = executeMeshRequest(
-        client = client,
-        method = HttpMethod.Get,
-        rawUrl = "${base}menu/buffet",
-        headersMap = mapOf(
-            "Authorization" to token,
-            "X-Mes-Subsystem" to subsystem,
-            "client-type" to clientType
-        ),
-        queryParams = listOf("clientId" to clientId, "from" to from, "to" to to, "withFoodbox" to withFoodbox)
-    )
-
-    suspend fun getComplexMenuV2(
-        token: String,
-        subsystem: String = "familymp",
-        clientType: String = "diary-mobile",
-        onDate: String,
-        personId: String
-    ): ApiResponse<JsonElement> = executeMeshRequest(
-        client = client,
-        method = HttpMethod.Get,
-        rawUrl = "https://school.mos.ru/api/meals/v2/menu/complexes",
-        headersMap = mapOf(
-            "Authorization" to token,
-            "X-Mes-Subsystem" to subsystem,
-            "client-type" to clientType
-        ),
-        queryParams = listOf("onDate" to onDate, "personId" to personId)
-    )
-
-    suspend fun getBuffetMenuV2(
-        token: String,
-        subsystem: String = "familymp",
-        clientType: String = "diary-mobile",
-        onDate: String,
-        personId: String
-    ): ApiResponse<JsonElement> = executeMeshRequest(
-        client = client,
-        method = HttpMethod.Get,
-        rawUrl = "https://school.mos.ru/api/meals/v2/menu/buffet",
-        headersMap = mapOf(
-            "Authorization" to token,
-            "X-Mes-Subsystem" to subsystem,
-            "client-type" to clientType
-        ),
-        queryParams = listOf("onDate" to onDate, "personId" to personId)
     )
 }
 
@@ -1941,33 +1392,6 @@ class MeshMaterialsApi(private val client: HttpClient) {
         client = client,
         method = HttpMethod.Get,
         rawUrl = "${base}api/family/materials/v1/compilations",
-        headersMap = mapOf(
-            "Authorization" to token,
-            "x-mes-subsystem" to subsystem,
-            "x-mes-globalroleid" to globalRoleId
-        ),
-        queryParams = listOf(
-            "lesson_id" to lessonId.toString(),
-            "student_profile_id" to studentProfileId.toString(),
-            "date" to date,
-            "class_level_ids" to classLevelIds,
-            "subject_ids" to subjectIds
-        )
-    )
-
-    suspend fun getProfeducationCompilations(
-        token: String,
-        subsystem: String = "familypom",
-        globalRoleId: String = "32",
-        lessonId: Long,
-        studentProfileId: Long,
-        date: String? = null,
-        classLevelIds: String? = null,
-        subjectIds: String? = null
-    ): ApiResponse<CompilationsResponseDTO> = executeMeshRequest(
-        client = client,
-        method = HttpMethod.Get,
-        rawUrl = "${base}api/family/materials/v1/profeducation/compilations",
         headersMap = mapOf(
             "Authorization" to token,
             "x-mes-subsystem" to subsystem,
@@ -2198,21 +1622,17 @@ object MeshNetworkClient {
     }
 
     internal fun isCoreDiaryEndpoint(path: String): Boolean {
-        val normalizedPath = path.removePrefix("/api/profeducation")
-        return normalizedPath.startsWith("/api/family/mobile/v1/profile") ||
-            normalizedPath.startsWith("/api/family/web/v1/profile") ||
-            normalizedPath.startsWith("/api/family/mobile/v1/marks") ||
-            normalizedPath.startsWith("/api/family/mobile/v1/schedule") ||
-            normalizedPath.startsWith("/api/family/mobile/v1/homeworks") ||
-            normalizedPath.startsWith("/api/family/mobile/v1/lesson_schedule_items") ||
-            normalizedPath.startsWith("/api/family/mobile/v1/subject_marks") ||
-            path.startsWith("/api/ej/workbook/") ||
-            path.startsWith("/api/profeducation/workbook/")
+        return path.startsWith("/api/family/mobile/v1/profile") ||
+            path.startsWith("/api/family/web/v1/profile") ||
+            path.startsWith("/api/family/mobile/v1/marks") ||
+            path.startsWith("/api/family/mobile/v1/schedule") ||
+            path.startsWith("/api/family/mobile/v1/homeworks") ||
+            path.startsWith("/api/family/mobile/v1/lesson_schedule_items") ||
+            path.startsWith("/api/family/mobile/v1/subject_marks")
     }
 
     internal fun is403RefreshCandidatePath(path: String): Boolean {
         return path.startsWith("/api/family/mobile/") ||
-            path.startsWith("/api/profeducation/family/mobile/") ||
             path.startsWith("/api/family/web/")
     }
 
@@ -2271,7 +1691,6 @@ object MeshNetworkClient {
     val gamificationApi: MeshGamificationApi by lazy { MeshGamificationApi(httpClient) }
     val partnerLaunchApi: MeshPartnerLaunchApi by lazy { MeshPartnerLaunchApi(noRedirectHttpClient) }
     val ratingApi: MeshRatingApi by lazy { MeshRatingApi(httpClient) }
-    val mealsApi: MeshMealsApi by lazy { MeshMealsApi(httpClient) }
     val emiasApi: MeshEmiasApi by lazy { MeshEmiasApi(httpClient) }
     val entrancesApi: MeshEntrancesApi by lazy { MeshEntrancesApi(httpClient) }
     val avatarApi: MeshAvatarApi by lazy { MeshAvatarApi(httpClient) }
@@ -2280,8 +1699,6 @@ object MeshNetworkClient {
     val examsApi: MeshExamsApi by lazy { MeshExamsApi(httpClient) }
     val uchebnikExamsApi: MeshUchebnikExamsApi by lazy { MeshUchebnikExamsApi(httpClient) }
     val softSkillsApi: MeshSoftSkillsApi by lazy { MeshSoftSkillsApi(httpClient) }
-    val circlesApi: MeshCirclesApi by lazy { MeshCirclesApi(httpClient) }
-    val additionalEducationApi: MeshAdditionalEducationApi by lazy { MeshAdditionalEducationApi(httpClient) }
 }
 
 class MeshSoftSkillsApi(private val client: HttpClient) {
@@ -2436,65 +1853,5 @@ class MeshSoftSkillsApi(private val client: HttpClient) {
             "X-Mes-Subsystem" to subsystem,
             "aid" to aid?.toString()
         )
-    )
-}
-
-class MeshCirclesApi(private val client: HttpClient) {
-    private val base = "https://school.mos.ru/api/circles/family/v1/"
-
-    suspend fun searchCircles(
-        token: String,
-        authToken: String,
-        subsystem: String = "familymp",
-        body: CircleSearchRequest
-    ): ApiResponse<CircleSearchResponse> = executeMeshRequest(
-        client = client,
-        method = HttpMethod.Post,
-        rawUrl = "${base}circles",
-        headersMap = mapOf(
-            "Authorization" to token,
-            "Auth-Token" to authToken,
-            "x-mes-subsystem" to subsystem
-        ),
-        bodyObj = body
-    )
-
-    suspend fun getCirclesByIds(
-        token: String,
-        authToken: String,
-        subsystem: String = "familymp",
-        ids: Long,
-        excludeScheduleSlots: Boolean = false
-    ): ApiResponse<CircleSearchResponse> = executeMeshRequest(
-        client = client,
-        method = HttpMethod.Get,
-        rawUrl = "${base}circles/ids",
-        headersMap = mapOf(
-            "Authorization" to token,
-            "Auth-Token" to authToken,
-            "x-mes-subsystem" to subsystem
-        ),
-        queryParams = listOf("ids" to ids.toString(), "excludeScheduleSlots" to excludeScheduleSlots.toString())
-    )
-}
-
-class MeshAdditionalEducationApi(private val client: HttpClient) {
-    private val base = "https://school.mos.ru/api/additional_education/v1/"
-
-    suspend fun getAeGroups(
-        authToken: String,
-        subsystem: String = "familymp",
-        clientType: String = "mobile",
-        studentId: Long
-    ): ApiResponse<JsonElement> = executeMeshRequest(
-        client = client,
-        method = HttpMethod.Get,
-        rawUrl = "${base}ae_groups",
-        headersMap = mapOf(
-            "Auth-Token" to authToken,
-            "x-mes-subsystem" to subsystem,
-            "client-type" to clientType
-        ),
-        queryParams = listOf("student_id" to studentId.toString())
     )
 }

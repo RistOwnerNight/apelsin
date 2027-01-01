@@ -77,7 +77,7 @@ actual fun PlatformAuthWebView(
                             request: WebResourceRequest?
                         ): Boolean {
                             val reqUri = request?.url ?: return false
-                            if (reqUri.scheme == "dnevnik-mes" || reqUri.scheme == "diary-po" || reqUri.scheme == "gosuslugi-school") {
+                            if (reqUri.scheme == "dnevnik-myschool") {
                                 onDeepLinkCaptured(reqUri.toString())
                                 return true
                             }
@@ -123,7 +123,6 @@ actual fun PlatformAuthWebView(
                             val currentMainUrl = view?.url.orEmpty()
                             val isMainFrameSslError = failedUrl.isNotBlank() &&
                                 (failedUrl == currentMainUrl ||
-                                    failedUrl.contains("login.mos.ru") ||
                                     failedUrl.contains("gosuslugi.ru") ||
                                     ru.mesh.expressive.data.remote.RegionRegistry.isKnownSchoolHost(
                                         Uri.parse(failedUrl).host.orEmpty()

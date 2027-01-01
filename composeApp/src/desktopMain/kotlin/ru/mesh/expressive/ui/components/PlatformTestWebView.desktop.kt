@@ -21,7 +21,7 @@ import ru.mesh.expressive.ui.theme.PillShape
 
 @Composable
 actual fun rememberPlatformTestWebViewController(): PlatformTestWebViewController {
-    return remember { PlatformTestWebViewController(supportsAiExtraction = false) }
+    return remember { PlatformTestWebViewController() }
 }
 
 @Composable
@@ -30,19 +30,13 @@ actual fun PlatformTestWebView(
     title: String,
     authToken: String,
     contingentGuid: String,
-    isCollege: Boolean,
     apiSchoolUrl: String,
     apiBaseUrl: String,
-    isGosuslugiProvider: Boolean,
-    epguSessionId: String,
-    epguAccessToken: String,
-    epguUserId: String,
     isDarkTheme: Boolean,
     controller: PlatformTestWebViewController,
     onProgressChanged: (Int) -> Unit,
     onLoadingChanged: (Boolean) -> Unit,
     onErrorChanged: (String?) -> Unit,
-    onAiPromptExtracted: (String) -> Unit,
     modifier: Modifier
 ) {
     val uriHandler = LocalUriHandler.current

@@ -35,10 +35,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlin.concurrent.Volatile
-import ru.mesh.expressive.data.local.CookieRefresh
 import ru.mesh.expressive.data.local.SessionManager
 import ru.mesh.expressive.data.model.*
-import ru.mesh.expressive.data.remote.AttestationResponseDTO
 import ru.mesh.expressive.data.remote.CdzResultUrl
 import ru.mesh.expressive.data.remote.GitHubReleaseInfo
 import ru.mesh.expressive.data.remote.GitHubUpdateManager
@@ -46,21 +44,10 @@ import ru.mesh.expressive.data.remote.OAuthRedirectBus
 import ru.mesh.expressive.data.remote.ensureDesktopOAuthServer
 import ru.mesh.expressive.data.remote.ParsedUrl
 import ru.mesh.expressive.data.remote.RegionRegistry
-import ru.mesh.expressive.data.remote.StudentCardDTO
-import ru.mesh.expressive.data.remote.StudentCardQrDTO
-import ru.mesh.expressive.data.repository.AutoCompleteResult
 import ru.mesh.expressive.data.repository.CdzResultException
 import ru.mesh.expressive.data.repository.CdzResultRepository
 import ru.mesh.expressive.data.repository.CdzSolveClient
 import ru.mesh.expressive.data.repository.MeshRepository
-import ru.mesh.expressive.data.repository.MoskvenokException
-import ru.mesh.expressive.data.repository.MoskvenokRepository
-import ru.mesh.expressive.data.repository.MoskvenokUiState
-import ru.mesh.expressive.data.repository.TournamentsRepository
-import ru.mesh.expressive.data.model.TournamentUiItem
-import ru.mesh.expressive.data.model.TournamentParticipantUiItem
-import ru.mesh.expressive.data.model.TournamentTaskUiItem
-import ru.mesh.expressive.util.CollegeScheduleUtils
 import ru.mesh.expressive.ui.platform.PlatformDownloadResult
 import ru.mesh.expressive.ui.platform.formatDecimal
 import ru.mesh.expressive.ui.platform.platformClearWebCookies
@@ -71,7 +58,7 @@ import ru.mesh.expressive.ui.platform.platformReadBytesFromUriOrPath
 import ru.mesh.expressive.ui.platform.showPlatformToast
 
 enum class MainTab {
-    DASHBOARD, SCHEDULE, HOMEWORK, MARKS, EXAMS, GIFTS, TOURNAMENTS, RATING, CLASSMATES, CIRCLES, SOFT_SKILLS, WORKBOOK, ATTENDANCE, MEALS, MOSKVENOK, PORTFOLIO, GRADEBOOK, STUDENT_CARD, EVENTS_FEED, SETTINGS, AUTH
+    DASHBOARD, SCHEDULE, HOMEWORK, MARKS, EXAMS, RATING, CLASSMATES, SOFT_SKILLS, ATTENDANCE, PORTFOLIO, EVENTS_FEED, SETTINGS, AUTH
 }
 
 data class CdzSolveLaunch(
@@ -105,9 +92,7 @@ data class DockSearchResult(
     val subjectKey: String? = null,
     val homeworkId: String? = null,
     val lessonSubject: String? = null,
-    val settingsTabKey: String? = null,
-    val circleQuery: String? = null,
-    val circleId: Long? = null
+    val settingsTabKey: String? = null
 )
 
 private data class SearchTabEntry(val tab: MainTab, val title: String, val keywords: String)
@@ -119,23 +104,12 @@ private val BASE_SEARCH_TAB_ENTRIES = listOf(
     SearchTabEntry(MainTab.HOMEWORK, "Домашние задания", "ДЗ, задания, тесты"),
     SearchTabEntry(MainTab.MARKS, "Оценки", "Успеваемость, средний балл, GPA"),
     SearchTabEntry(MainTab.EXAMS, "Экзамены", "ЕГЭ, ОГЭ, подготовка"),
-    SearchTabEntry(MainTab.GIFTS, "Награды и подарки", "Звезды, квесты, магазин"),
-    SearchTabEntry(MainTab.TOURNAMENTS, "Турниры на звёзды", "Соревнования, рейтинг, задания"),
     SearchTabEntry(MainTab.RATING, "Рейтинг", "Класс, топ, лидеры"),
     SearchTabEntry(MainTab.CLASSMATES, "Одноклассники", "Класс, ученики, дни рождения"),
-    SearchTabEntry(MainTab.CIRCLES, "Кружки и секции", "Кружки, секции, доп образование, занятия, id кружка, спорт, программирование"),
     SearchTabEntry(MainTab.SOFT_SKILLS, "Учебные навыки", "SoftSkills, самооценка, учитель, дисциплина, деанон"),
-    SearchTabEntry(MainTab.WORKBOOK, "Электронная тетрадь", "Тетрадь, проверочные, контрольные, работы, файлы, фото"),
     SearchTabEntry(MainTab.ATTENDANCE, "Посещаемость", "Пропуски, вход, школа"),
-    SearchTabEntry(MainTab.MEALS, "Питание", "Столовая, баланс, буфет"),
-    SearchTabEntry(MainTab.MOSKVENOK, "Москвёнок", "Карта, QR, проход в школу, id.mos.ru"),
     SearchTabEntry(MainTab.PORTFOLIO, "Портфолио", "Достижения, грамоты, олимпиады"),
     SearchTabEntry(MainTab.SETTINGS, "Настройки", "Оформление, тема, профиль, обои")
-)
-
-private val COLLEGE_SEARCH_TAB_ENTRIES = listOf(
-    SearchTabEntry(MainTab.GRADEBOOK, "Зачетная книжка", "Зачётка, экзамены, зачеты, курсовые, практика, ГИА"),
-    SearchTabEntry(MainTab.STUDENT_CARD, "Студенческий билет", "Студенческий, QR-код, льготы, скидки")
 )
 
 private val BASE_SEARCH_SETTINGS_ENTRIES = listOf(
@@ -156,9 +130,6 @@ class MeshMainViewModel(
     fun resolveStartTab(): MainTab {
         val saved = try { MainTab.valueOf(sessionManager.startTab) } catch (_: Exception) { MainTab.DASHBOARD }
         if (saved == MainTab.AUTH) return MainTab.DASHBOARD
-        if (!RegionRegistry.currentRegion.isCollege && (saved == MainTab.GRADEBOOK || saved == MainTab.STUDENT_CARD)) {
-            return MainTab.DASHBOARD
-        }
         return saved
     }
 
@@ -169,9 +140,6 @@ class MeshMainViewModel(
 
     private val _dashboardDay = MutableStateFlow(DashboardDay.TODAY)
     val dashboardDay: StateFlow<DashboardDay> = _dashboardDay.asStateFlow()
-
-    private val _isAutoCompleting = MutableStateFlow(false)
-    val isAutoCompleting: StateFlow<Boolean> = _isAutoCompleting.asStateFlow()
 
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
@@ -184,9 +152,6 @@ class MeshMainViewModel(
 
     private val _showWeightedGpa = MutableStateFlow(sessionManager.showWeightedGpa)
     val showWeightedGpa: StateFlow<Boolean> = _showWeightedGpa.asStateFlow()
-
-    private val _hideCompletedQuests = MutableStateFlow(sessionManager.hideCompletedQuests)
-    val hideCompletedQuests: StateFlow<Boolean> = _hideCompletedQuests.asStateFlow()
 
     private val _enableSpringPhysics = MutableStateFlow(sessionManager.enableSpringPhysics)
     val enableSpringPhysics: StateFlow<Boolean> = _enableSpringPhysics.asStateFlow()
@@ -231,13 +196,6 @@ class MeshMainViewModel(
 
     private val gitHubUpdateManager = GitHubUpdateManager()
 
-    private val moskvenokRepository: MoskvenokRepository by lazy {
-        MoskvenokRepository(sessionManager)
-    }
-
-    private val _moskvenokState = MutableStateFlow(MoskvenokUiState())
-    val moskvenokState: StateFlow<MoskvenokUiState> = _moskvenokState.asStateFlow()
-
     private val cdzResultRepository: CdzResultRepository by lazy {
         CdzResultRepository(sessionManager)
     }
@@ -252,23 +210,9 @@ class MeshMainViewModel(
     private val _cookieSessionLogin = MutableStateFlow(sessionManager.resolveCookieSessionLogin())
     val cookieSessionLogin: StateFlow<Boolean> = _cookieSessionLogin.asStateFlow()
 
-    private val _pendingAuthQrLogin = MutableStateFlow(false)
-    val pendingAuthQrLogin: StateFlow<Boolean> = _pendingAuthQrLogin.asStateFlow()
-
-    fun openQrAuth() {
-        if (!RegionRegistry.currentRegion.supportsQrLogin) return
-        _pendingAuthQrLogin.value = true
-        selectTab(MainTab.AUTH)
-    }
-
-    fun consumePendingAuthQrLogin() {
-        _pendingAuthQrLogin.value = false
-    }
-
     private fun setCookieSessionLogin(value: Boolean) {
         sessionManager.cookieSessionLogin = value
         _cookieSessionLogin.value = value
-        if (!value) _moskvenokState.value = MoskvenokUiState()
     }
 
     private val _isAutoUpdatesAndCounterEnabled = MutableStateFlow(sessionManager.isAutoUpdatesAndCounterEnabled)
@@ -349,26 +293,14 @@ class MeshMainViewModel(
     private val _dockOpacity = MutableStateFlow(sessionManager.dockOpacity)
     val dockOpacity: StateFlow<Float> = _dockOpacity.asStateFlow()
 
-    val isCollegeRegion: StateFlow<Boolean> = RegionRegistry.activeRegionFlow
-        .map { it.isCollege }
+    private val _rawDockTabs = MutableStateFlow(parseDockTabs(sessionManager.dockTabsOrder))
+    val dockTabs: StateFlow<List<MainTab>> = _rawDockTabs
+        .map { tabs -> if (tabs.size >= 2) tabs else DEFAULT_DOCK_TABS }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
-            initialValue = RegionRegistry.currentRegion.isCollege
+            initialValue = parseDockTabs(sessionManager.dockTabsOrder).takeIf { it.size >= 2 } ?: DEFAULT_DOCK_TABS
         )
-
-    private val _rawDockTabs = MutableStateFlow(parseDockTabs(sessionManager.dockTabsOrder))
-    val dockTabs: StateFlow<List<MainTab>> = combine(_rawDockTabs, isCollegeRegion) { tabs, isCollege ->
-        val filtered = if (isCollege) tabs else tabs.filter { it != MainTab.GRADEBOOK && it != MainTab.STUDENT_CARD }
-        if (filtered.size >= 2) filtered else DEFAULT_DOCK_TABS
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = parseDockTabs(sessionManager.dockTabsOrder).let { tabs ->
-            if (RegionRegistry.currentRegion.isCollege) tabs
-            else tabs.filter { it != MainTab.GRADEBOOK && it != MainTab.STUDENT_CARD }.takeIf { it.size >= 2 } ?: DEFAULT_DOCK_TABS
-        }
-    )
 
     private val _drawerVisibleTabs = MutableStateFlow(parseDrawerVisibleTabs(sessionManager.drawerVisibleTabs))
     val drawerVisibleTabs: StateFlow<Set<MainTab>> = _drawerVisibleTabs.asStateFlow()
@@ -377,27 +309,21 @@ class MeshMainViewModel(
     val menuStyle: StateFlow<String> = _menuStyle.asStateFlow()
 
     private val _rawDashboardBlocks = MutableStateFlow(parseDashboardBlocks(sessionManager.dashboardBlocksOrder))
-    val dashboardBlocks: StateFlow<List<DashboardBlockType>> = combine(_rawDashboardBlocks, isCollegeRegion) { custom, isCollege ->
-        if (custom == null) {
-            DashboardBlockType.defaultOrder(isCollege)
-        } else {
-            custom.filter { isCollege || !it.collegeOnly }
-        }
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = parseDashboardBlocks(sessionManager.dashboardBlocksOrder)?.filter {
-            RegionRegistry.currentRegion.isCollege || !it.collegeOnly
-        } ?: DashboardBlockType.defaultOrder(RegionRegistry.currentRegion.isCollege)
-    )
+    val dashboardBlocks: StateFlow<List<DashboardBlockType>> = _rawDashboardBlocks
+        .map { custom -> custom ?: DashboardBlockType.defaultOrder() }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = parseDashboardBlocks(sessionManager.dashboardBlocksOrder) ?: DashboardBlockType.defaultOrder()
+        )
 
-    val isDashboardLayoutModified: StateFlow<Boolean> = combine(_rawDashboardBlocks, isCollegeRegion) { custom, isCollege ->
-        custom != null && custom.filter { isCollege || !it.collegeOnly } != DashboardBlockType.defaultOrder(isCollege)
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = false
-    )
+    val isDashboardLayoutModified: StateFlow<Boolean> = _rawDashboardBlocks
+        .map { custom -> custom != null && custom != DashboardBlockType.defaultOrder() }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = false
+        )
 
     private val _isDashboardEditMode = MutableStateFlow(false)
     val isDashboardEditMode: StateFlow<Boolean> = _isDashboardEditMode.asStateFlow()
@@ -414,17 +340,6 @@ class MeshMainViewModel(
     private val _pendingSettingsTab = MutableStateFlow<String?>(null)
     val pendingSettingsTab: StateFlow<String?> = _pendingSettingsTab.asStateFlow()
 
-    private val _pendingCircleSearchQuery = MutableStateFlow<String?>(null)
-    val pendingCircleSearchQuery: StateFlow<String?> = _pendingCircleSearchQuery.asStateFlow()
-
-    private val _pendingCircleSelectId = MutableStateFlow<Long?>(null)
-    val pendingCircleSelectId: StateFlow<Long?> = _pendingCircleSelectId.asStateFlow()
-
-    val aeGroups: StateFlow<List<AeGroupItem>> = repository.aeGroups
-    val circleSearchResults: StateFlow<List<CircleItem>> = repository.circleSearchResults
-    val isCircleSearching: StateFlow<Boolean> = repository.isCircleSearching
-    val circleSearchError: StateFlow<String?> = repository.circleSearchError
-
     private val _pendingSettingsCardKey = MutableStateFlow<String?>(null)
     val pendingSettingsCardKey: StateFlow<String?> = _pendingSettingsCardKey.asStateFlow()
 
@@ -439,12 +354,6 @@ class MeshMainViewModel(
 
     private val _showScheduleReplacement = MutableStateFlow(sessionManager.showScheduleReplacement)
     val showScheduleReplacement: StateFlow<Boolean> = _showScheduleReplacement.asStateFlow()
-
-    private val _showCollegeIcons = MutableStateFlow(sessionManager.showCollegeIcons)
-    val showCollegeIcons: StateFlow<Boolean> = _showCollegeIcons.asStateFlow()
-
-    private val _mergeCollegePairs = MutableStateFlow(sessionManager.mergeCollegePairs)
-    val mergeCollegePairs: StateFlow<Boolean> = _mergeCollegePairs.asStateFlow()
 
     private val _showScheduleTeacher = MutableStateFlow(sessionManager.showScheduleTeacher)
     val showScheduleTeacher: StateFlow<Boolean> = _showScheduleTeacher.asStateFlow()
@@ -532,45 +441,6 @@ class MeshMainViewModel(
         showPlatformToast("Тестовое уведомление отправлено")
     }
 
-    private val _customClubs = MutableStateFlow(sessionManager.customClubs)
-    val customClubs: StateFlow<List<CustomClubItem>> = _customClubs.asStateFlow()
-
-    fun saveCustomClub(club: CustomClubItem) {
-        val cleaned = club.copy(
-            title = club.title.trim(),
-            startTime = club.startTime.trim().ifBlank { "16:50" },
-            endTime = club.endTime.trim(),
-            room = club.room.trim(),
-            teacher = club.teacher.trim()
-        )
-        if (cleaned.title.isBlank() || cleaned.daysOfWeek.isEmpty()) return
-        val current = _customClubs.value.toMutableList()
-        val existingIdx = current.indexOfFirst { it.id == cleaned.id }
-        if (existingIdx >= 0) {
-            current[existingIdx] = cleaned
-        } else {
-            current.add(cleaned)
-        }
-        sessionManager.customClubs = current
-        _customClubs.value = current
-    }
-
-    fun deleteCustomClub(clubId: String) {
-        val updated = _customClubs.value.filterNot { it.id == clubId }
-        sessionManager.customClubs = updated
-        _customClubs.value = updated
-    }
-
-    fun toggleCustomClubEnabled(clubId: String, enabled: Boolean) {
-        val updated = _customClubs.value.map {
-            if (it.id == clubId) it.copy(isEnabled = enabled) else it
-        }
-        sessionManager.customClubs = updated
-        _customClubs.value = updated
-    }
-
-    fun isCollegeModeActive(): Boolean = isCollegeRegion.value || sessionManager.epguIsCollege
-
     private val _ratingPeriodMode = MutableStateFlow(RatingPeriodMode.YEAR)
     val ratingPeriodMode: StateFlow<RatingPeriodMode> = _ratingPeriodMode.asStateFlow()
 
@@ -610,40 +480,10 @@ class MeshMainViewModel(
                 .take(15)
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    val gamificationProfile: StateFlow<GamificationProfile> = repository.gamificationProfile
-    val starLeaders: StateFlow<List<StarLeaderItem>> = repository.starLeaders
     val classmates: StateFlow<List<ClassmateItem>> = repository.classmates
     val isClassmatesLoading: StateFlow<Boolean> = repository.isClassmatesLoading
-    val epguSyncError: StateFlow<String?> = repository.epguSyncError
-    val rewards: StateFlow<List<RewardItem>> = repository.rewards
-    val profileRewards: StateFlow<List<ProfileRewardItem>> = repository.profileRewards
-
-    private val tournamentsRepository = TournamentsRepository(sessionManager)
-
-    private val _tournaments = MutableStateFlow<List<TournamentUiItem>>(emptyList())
-    val tournaments: StateFlow<List<TournamentUiItem>> = _tournaments.asStateFlow()
-
-    private val _selectedTournamentDetail = MutableStateFlow<TournamentUiItem?>(null)
-    val selectedTournamentDetail: StateFlow<TournamentUiItem?> = _selectedTournamentDetail.asStateFlow()
-
-    private val _selectedTournamentParticipants = MutableStateFlow<List<TournamentParticipantUiItem>>(emptyList())
-    val selectedTournamentParticipants: StateFlow<List<TournamentParticipantUiItem>> = _selectedTournamentParticipants.asStateFlow()
-
-    private val _isTournamentsLoading = MutableStateFlow(false)
-    val isTournamentsLoading: StateFlow<Boolean> = _isTournamentsLoading.asStateFlow()
-
-    private val _isTournamentDetailLoading = MutableStateFlow(false)
-    val isTournamentDetailLoading: StateFlow<Boolean> = _isTournamentDetailLoading.asStateFlow()
-
-    private val _isTournamentActionBusy = MutableStateFlow(false)
-    val isTournamentActionBusy: StateFlow<Boolean> = _isTournamentActionBusy.asStateFlow()
-
-    private val _tournamentsError = MutableStateFlow<String?>(null)
-    val tournamentsError: StateFlow<String?> = _tournamentsError.asStateFlow()
-    val works: StateFlow<List<WorkItem>> = repository.works
     val ratingInfo: StateFlow<RatingInfo> = repository.ratingInfo
     val academicClassRanks: StateFlow<List<AcademicClassRankItem>> = repository.academicClassRanks
-    val mealsBalance: StateFlow<MealsBalance> = repository.mealsBalance
     val attendance: StateFlow<AttendanceSummary> = repository.attendance
     val periodsSchedules: StateFlow<List<PeriodScheduleItemDTO>> = repository.periodsSchedules
     val corePeriods: StateFlow<List<CorePeriodItemDTO>> = repository.corePeriods
@@ -654,32 +494,7 @@ class MeshMainViewModel(
     val govExams: StateFlow<List<GovExamItem>> = repository.govExams
     val egeOgeExams: StateFlow<List<EgeOgeExamDTO>> = repository.egeOgeExams
     val softSkillsState: StateFlow<SoftSkillsUiState> = repository.softSkillsState
-    val workbookState: StateFlow<WorkbookUiState> = repository.workbookState
     val isOffline: StateFlow<Boolean> = repository.isOffline
-
-    val collegeStudentCard: StateFlow<StudentCardDTO?> = repository.collegeStudentCard
-    val collegeStudentCardQr: StateFlow<StudentCardQrDTO?> = repository.collegeStudentCardQr
-    val isCollegeStudentCardLoading: StateFlow<Boolean> = repository.isCollegeStudentCardLoading
-    val collegeStudentCardNotFound: StateFlow<Boolean> = repository.collegeStudentCardNotFound
-    val collegeStudentCardError: StateFlow<String?> = repository.collegeStudentCardError
-
-    val collegeAttestations: StateFlow<Map<String, AttestationResponseDTO>> = repository.collegeAttestations
-    val isCollegeAttestationLoading: StateFlow<Boolean> = repository.isCollegeAttestationLoading
-    val collegeAttestationError: StateFlow<String?> = repository.collegeAttestationError
-
-    private val _isAttestationPdfDownloading = MutableStateFlow(false)
-    val isAttestationPdfDownloading: StateFlow<Boolean> = _isAttestationPdfDownloading.asStateFlow()
-
-    init {
-        viewModelScope.launch {
-            isCollegeRegion.collect { isCollege ->
-                if (!isCollege && (_currentTab.value == MainTab.GRADEBOOK || _currentTab.value == MainTab.STUDENT_CARD)) {
-                    _currentTab.value = MainTab.DASHBOARD
-                    updateCanNavigateBack()
-                }
-            }
-        }
-    }
 
     val activeGpa: StateFlow<Double> = combine(
         subjectSummaries,
@@ -842,70 +657,6 @@ class MeshMainViewModel(
         }
     }
 
-    private val _customFeedItems = MutableStateFlow<List<ProfileRewardItem>?>(null)
-    val customFeedItems: StateFlow<List<ProfileRewardItem>?> = _customFeedItems.asStateFlow()
-
-    private val _isFeedLoading = MutableStateFlow(false)
-    val isFeedLoading: StateFlow<Boolean> = _isFeedLoading.asStateFlow()
-
-    private var feedJob: Job? = null
-
-    fun loadPersonalFeed() {
-        feedJob?.cancel()
-        feedJob = viewModelScope.launch {
-            _isFeedLoading.value = true
-            try {
-                val items = repository.fetchMyPersonalRewards()
-                if (coroutineContext.isActive) {
-                    _customFeedItems.value = items
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-            } finally {
-                if (coroutineContext.isActive) {
-                    _isFeedLoading.value = false
-                }
-            }
-        }
-    }
-
-    fun loadPersonFeedByPid(pid: Long) {
-        feedJob?.cancel()
-        feedJob = viewModelScope.launch {
-            _isFeedLoading.value = true
-            try {
-                val (received, sent) = coroutineScope {
-                    val receivedDeferred = async { repository.fetchFeedRewards(targetProfileId = pid, from = "ALL", to = "ME") }
-                    val sentDeferred = async { repository.fetchFeedRewards(targetProfileId = pid, from = "ME", to = "OTHERS") }
-                    receivedDeferred.await() to sentDeferred.await()
-                }
-                val combined = (received + sent).distinctBy { it.profileRewardId.takeIf { id -> id > 0 } ?: it.id }
-                    .sortedByDescending { it.purchasedAt.orEmpty() }
-                if (coroutineContext.isActive) {
-                    _customFeedItems.value = combined
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-            } finally {
-                if (coroutineContext.isActive) {
-                    _isFeedLoading.value = false
-                }
-            }
-        }
-    }
-
-    fun clearCustomFeed() {
-        feedJob?.cancel()
-        feedJob = null
-        _isFeedLoading.value = false
-        _customFeedItems.value = null
-    }
-
-    private val _showOnboardingGuide = MutableStateFlow(!sessionManager.isOnboardingCompleted)
-    val showOnboardingGuide: StateFlow<Boolean> = _showOnboardingGuide.asStateFlow()
-
     private val _marksViewMode = MutableStateFlow(
         if (sessionManager.marksViewMode == "BY_DATE") MarksViewMode.BY_DATE else MarksViewMode.BY_SUBJECT
     )
@@ -917,33 +668,9 @@ class MeshMainViewModel(
     }
 
     val oauthManager = ru.mesh.expressive.data.remote.OAuthManager(sessionManager)
-    val gosuslugiAuthManager = ru.mesh.expressive.data.remote.GosuslugiAuthManager(sessionManager)
 
-    private val _selectedRegion = MutableStateFlow(sessionManager.getActiveRegion())
+    private val _selectedRegion = MutableStateFlow(RegionRegistry.DAGESTAN)
     val selectedRegion: StateFlow<ru.mesh.expressive.data.remote.RegionConfig> = _selectedRegion.asStateFlow()
-
-    fun selectRegion(rgn: Int, customUrl: String? = sessionManager.customRegionUrl) {
-        val prevRgn = sessionManager.selectedRegionId
-        val prevCustomUrl = sessionManager.customRegionUrl
-        val wasLoggedIn = sessionManager.isLoggedIn
-        val customRegionUrlChanged = rgn == RegionRegistry.REGION_CUSTOM &&
-            customUrl != null &&
-            RegionRegistry.normalizeBaseUrl(customUrl) != RegionRegistry.normalizeBaseUrl(prevCustomUrl)
-        val regionChanged = prevRgn != rgn || customRegionUrlChanged
-        if (regionChanged) {
-            resetOAuthState()
-        }
-        if (customUrl != null) {
-            sessionManager.customRegionUrl = customUrl
-        }
-        sessionManager.selectedRegionId = rgn
-        _selectedRegion.value = sessionManager.getActiveRegion()
-        if (regionChanged && wasLoggedIn) {
-            sessionManager.clearSessionIdentity(clearProfileId = true)
-            sessionManager.clearCache()
-            repository.loadCachedData()
-        }
-    }
 
     private val _isOAuthLoading = MutableStateFlow(false)
     val isOAuthLoading: StateFlow<Boolean> = _isOAuthLoading.asStateFlow()
@@ -966,7 +693,6 @@ class MeshMainViewModel(
         oauthJob = null
         if (clearAttempt) {
             sessionManager.oauthState = null
-            sessionManager.oauthCodeVerifier = null
             oauthCallbackConsumed = false
         }
         return generation
@@ -978,11 +704,7 @@ class MeshMainViewModel(
         _oAuthError.value = null
         _authWebViewUrl.value = null
         oauthJob = viewModelScope.launch {
-            val res = if (selectedRegion.value.isGosuslugiProvider) {
-                gosuslugiAuthManager.buildAuthUrl(attemptGeneration = generation)
-            } else {
-                oauthManager.buildAuthUrl(useEsia = useEsia, attemptGeneration = generation)
-            }
+            val res = oauthManager.buildAuthUrl(useEsia = useEsia, attemptGeneration = generation)
             if (generation != oauthRequestGeneration) return@launch
             _isOAuthLoading.value = false
             res.onSuccess { uri ->
@@ -1000,11 +722,7 @@ class MeshMainViewModel(
         _oAuthError.value = null
         _authWebViewUrl.value = null
         oauthJob = viewModelScope.launch {
-            val res = if (selectedRegion.value.isGosuslugiProvider) {
-                gosuslugiAuthManager.startAuthFlow(attemptGeneration = generation)
-            } else {
-                oauthManager.startAuthFlow(useEsia = useEsia, attemptGeneration = generation)
-            }
+            val res = oauthManager.startAuthFlow(useEsia = useEsia, attemptGeneration = generation)
             if (generation != oauthRequestGeneration) return@launch
             if (res.isFailure) {
                 _isOAuthLoading.value = false
@@ -1017,23 +735,15 @@ class MeshMainViewModel(
         if (oauthCallbackConsumed) return true
         val parsed = ParsedUrl.parse(uriString)
         val state = parsed.getQueryParameter("state")?.takeIf { it.isNotBlank() }
-        val isRegionalRedirect = parsed.host == "authRegionRedirect" ||
-            parsed.host == "oauth2redirect-region" ||
-            !selectedRegion.value.usesMosRuOAuth
         val savedState = sessionManager.oauthState?.takeIf { it.isNotBlank() }
         if (savedState == null) return false
         if (state != null && state != savedState) return false
-        if (state == null && !isRegionalRedirect) return false
         oauthCallbackConsumed = true
         val generation = cancelOAuthRequest(clearAttempt = false)
         _isOAuthLoading.value = true
         _oAuthError.value = null
         oauthJob = viewModelScope.launch {
-            val res = if (selectedRegion.value.isGosuslugiProvider || uriString.startsWith("gosuslugi-school://")) {
-                gosuslugiAuthManager.handleAuthRedirect(uriString, attemptGeneration = generation)
-            } else {
-                oauthManager.handleAuthRedirect(uriString, attemptGeneration = generation)
-            }
+            val res = oauthManager.handleAuthRedirect(uriString, attemptGeneration = generation)
             if (generation != oauthRequestGeneration) return@launch
             _isOAuthLoading.value = false
             res.onSuccess { token ->
@@ -1049,7 +759,7 @@ class MeshMainViewModel(
                     onSuccess()
                 } else {
                     oauthCallbackConsumed = false
-                    _oAuthError.value = "Сервер не вернул токен МЭШ"
+                    _oAuthError.value = "Сервер не вернул токен"
                 }
             }.onFailure { err ->
                 oauthCallbackConsumed = false
@@ -1064,12 +774,6 @@ class MeshMainViewModel(
         _isOAuthLoading.value = false
         _oAuthError.value = null
         _authWebViewUrl.value = null
-    }
-
-    fun completeQrLogin(token: String, jar: Map<String, String>) {
-        sessionManager.authCookies = CookieRefresh.jarToJson(jar)
-        setCookieSessionLogin(true)
-        saveAuthToken(token)
     }
 
     private val _isTokenRefreshing = MutableStateFlow(false)
@@ -1131,14 +835,6 @@ class MeshMainViewModel(
     fun onAppForegrounded() {
         isAppInForeground = true
         if (!sessionManager.isLoggedIn) return
-        val region = selectedRegion.value
-        if (region.isGosuslugiProvider) {
-            val epguToken = sessionManager.epguAccessToken
-            if (!epguToken.isNullOrBlank() && ru.mesh.expressive.data.local.TokenUtils.isJwtExpired(epguToken)) {
-                refreshData(force = false)
-            }
-            return
-        }
         val token = ru.mesh.expressive.data.local.TokenUtils.normalizeRawToken(sessionManager.authToken)
         if (token.isNotBlank() && ru.mesh.expressive.data.local.TokenUtils.isJwtExpired(token)) {
             refreshData(force = false)
@@ -1325,14 +1021,6 @@ class MeshMainViewModel(
         _availableUpdate.value = null
     }
 
-    fun completeOnboardingGuide() {
-        sessionManager.isOnboardingCompleted = true
-        _showOnboardingGuide.value = false
-        if (sessionManager.isAutoUpdatesAndCounterEnabled) {
-            triggerBackgroundUpdateAndCounterCheck()
-        }
-    }
-
     fun computeSmartDefaultDay(todayLessons: List<LessonScheduleItem>): DashboardDay {
         val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
         val currentHour = now.hour
@@ -1358,10 +1046,6 @@ class MeshMainViewModel(
     val currentAuthToken: String?
         get() = sessionManager.authToken
 
-    fun restartOnboardingGuide() {
-        _showOnboardingGuide.value = true
-    }
-
     private val tabHistory = ArrayDeque<MainTab>()
     private val _canNavigateBack = MutableStateFlow(false)
     val canNavigateBack: StateFlow<Boolean> = _canNavigateBack.asStateFlow()
@@ -1378,9 +1062,6 @@ class MeshMainViewModel(
     }
 
     fun selectTab(tab: MainTab) {
-        if (!isCollegeRegion.value && (tab == MainTab.GRADEBOOK || tab == MainTab.STUDENT_CARD)) {
-            return
-        }
         val cur = _currentTab.value
         if (tab != MainTab.DASHBOARD && _isDashboardEditMode.value) {
             _isDashboardEditMode.value = false
@@ -1400,103 +1081,10 @@ class MeshMainViewModel(
             updateCanNavigateBack()
             if (tab == MainTab.SOFT_SKILLS && softSkillsState.value.periods.isEmpty() && !softSkillsState.value.isLoading) {
                 loadSoftSkills()
-            } else if (tab == MainTab.WORKBOOK && workbookState.value.subjects.isEmpty() && workbookState.value.latestWorks.isEmpty() && !workbookState.value.isLoading) {
-                loadWorkbookOverview()
-            } else if (tab == MainTab.STUDENT_CARD && collegeStudentCard.value == null && !isCollegeStudentCardLoading.value) {
-                loadCollegeStudentCard()
-            } else if (tab == MainTab.CIRCLES && !isCircleSearching.value) {
-                refreshCircles()
             } else if (tab == MainTab.EVENTS_FEED) {
                 markEventsFeedAsRead()
             }
         }
-    }
-
-    fun loadMoskvenok(forceRefresh: Boolean = false, qrOnly: Boolean = false) {
-        if (!_cookieSessionLogin.value) {
-            _moskvenokState.value = MoskvenokUiState()
-            return
-        }
-        val current = _moskvenokState.value
-        if (current.isLoading || current.isEnabling || current.isRefreshingQr) return
-        _moskvenokState.update {
-            it.copy(
-                isLoading = !qrOnly,
-                isRefreshingQr = qrOnly,
-                error = null
-            )
-        }
-        viewModelScope.launch {
-            try {
-                val snapshot = moskvenokRepository.load(forceRefresh)
-                _moskvenokState.value = MoskvenokUiState(snapshot = snapshot)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (error: Exception) {
-                _moskvenokState.update {
-                    it.copy(
-                        isLoading = false,
-                        isRefreshingQr = false,
-                        error = describeMoskvenokError(error)
-                    )
-                }
-            }
-        }
-    }
-
-    fun refreshMoskvenokQr() {
-        loadMoskvenok(forceRefresh = true, qrOnly = true)
-    }
-
-    fun enableMoskvenok() {
-        if (!_cookieSessionLogin.value) return
-        val current = _moskvenokState.value
-        if (current.isLoading || current.isEnabling || current.isRefreshingQr) return
-        _moskvenokState.update { it.copy(isEnabling = true, error = null) }
-        viewModelScope.launch {
-            try {
-                val snapshot = moskvenokRepository.enable()
-                _moskvenokState.value = MoskvenokUiState(snapshot = snapshot)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (error: Exception) {
-                _moskvenokState.update {
-                    it.copy(
-                        isEnabling = false,
-                        error = describeMoskvenokError(error)
-                    )
-                }
-            }
-        }
-    }
-
-    private fun describeMoskvenokError(error: Throwable): String {
-        if (error is MoskvenokException && error.requiresRelogin) {
-            return error.message?.takeIf { it.isNotBlank() }
-                ?: "Сессия id.mos.ru истекла. Войдите заново по QR-ссылке."
-        }
-        return error.message?.takeIf { it.isNotBlank() }
-            ?: "Не удалось загрузить «Москвёнок». Попробуйте позже."
-    }
-
-    fun refreshCircles() {
-        viewModelScope.launch {
-            repository.refreshAeGroups()
-            if (circleSearchResults.value.isEmpty() && _pendingCircleSearchQuery.value.isNullOrBlank()) {
-                repository.searchCircles("", onlyOpen = true)
-            }
-        }
-    }
-
-    fun searchCircles(query: String, onlyOpen: Boolean? = null) {
-        viewModelScope.launch {
-            repository.searchCircles(query, onlyOpen)
-        }
-    }
-
-    fun clearPendingCircleSearch() {
-        _pendingCircleSearchQuery.value = null
-        _pendingCircleSelectId.value = null
     }
 
     fun loadSoftSkills(academicYearId: Long? = null, periodId: Long? = null) {
@@ -1549,122 +1137,6 @@ class MeshMainViewModel(
         repository.clearSoftSkillsActionMessage()
     }
 
-    fun loadWorkbookOverview(forceRefresh: Boolean = false) {
-        viewModelScope.launch {
-            repository.fetchWorkbookOverview(forceRefresh = forceRefresh)
-        }
-    }
-
-    fun loadWorkbookSubjectWorks(subjectId: Long, startDate: String, endDate: String) {
-        viewModelScope.launch {
-            repository.fetchWorkbookSubjectWorks(subjectId, startDate, endDate)
-        }
-    }
-
-    fun loadWorkbookWorkDetail(lessonScheduleItemId: Long, workType: WorkbookWorkType) {
-        viewModelScope.launch {
-            repository.fetchWorkbookWorkDetail(lessonScheduleItemId, workType)
-        }
-    }
-
-    fun clearWorkbookDetail() {
-        repository.clearWorkbookDetail()
-    }
-
-    fun refreshActiveWorkbookLessons() {
-        viewModelScope.launch {
-            repository.refreshActiveWorkbookLessons()
-        }
-    }
-
-    fun uploadWorkbookPhoto(
-        lessonId: Long,
-        uriOrPath: String,
-        variant: Int? = null
-    ) {
-        viewModelScope.launch {
-            try {
-                val readResult = platformReadBytesFromUriOrPath(uriOrPath)
-                    ?: throw IllegalStateException("Не удалось прочитать файл")
-                val fileName = readResult.first
-                val (mimeType, bytes) = readResult.second
-
-                val res = repository.uploadWorkbookPhoto(
-                    lessonScheduleItemId = lessonId,
-                    fileName = fileName,
-                    bytes = bytes,
-                    mimeType = mimeType,
-                    variant = variant
-                )
-                res.onSuccess { uploadedName ->
-                    val current = _uploadedWorkPhotos.value.toMutableMap()
-                    current[lessonId] = (current[lessonId] ?: emptyList()) + uploadedName
-                    _uploadedWorkPhotos.value = current
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                repository.reportWorkbookUploadError(e.message ?: "Ошибка чтения файла")
-            }
-        }
-    }
-
-    fun updateWorkbookVariant(lessonId: Long, studentWorkId: Long?, variant: Int?) {
-        viewModelScope.launch {
-            repository.updateWorkbookVariant(lessonId, studentWorkId, variant)
-        }
-    }
-
-    fun deleteWorkbookFile(lessonId: Long, studentWorkId: Long, fileUuid: String) {
-        viewModelScope.launch {
-            repository.deleteWorkbookFile(lessonId, studentWorkId, fileUuid)
-        }
-    }
-
-    fun replaceWorkbookFile(
-        lessonId: Long,
-        studentWorkId: Long,
-        oldFileUuid: String,
-        oldOrderNumber: Int,
-        pathOrUri: String
-    ) {
-        viewModelScope.launch {
-            try {
-                val readResult = platformReadBytesFromUriOrPath(pathOrUri)
-                    ?: throw IllegalStateException("Не удалось прочитать файл")
-                val fileName = readResult.first
-                val (mimeType, bytes) = readResult.second
-                repository.replaceWorkbookFile(
-                    lessonScheduleItemId = lessonId,
-                    studentWorkId = studentWorkId,
-                    oldFileUuid = oldFileUuid,
-                    oldOrderNumber = oldOrderNumber,
-                    fileName = fileName,
-                    bytes = bytes,
-                    mimeType = mimeType
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                repository.reportWorkbookUploadError(e.message ?: "Ошибка чтения файла")
-            }
-        }
-    }
-
-    fun reorderWorkbookFiles(
-        lessonId: Long,
-        studentWorkId: Long,
-        orderedFileUuids: List<String>
-    ) {
-        viewModelScope.launch {
-            repository.reorderWorkbookFiles(lessonId, studentWorkId, orderedFileUuids)
-        }
-    }
-
-    fun clearWorkbookUploadError() {
-        repository.clearWorkbookUploadError()
-    }
-
     fun navigateBack(): Boolean {
         if (tabHistory.isNotEmpty()) {
             _currentTab.value = tabHistory.removeLast()
@@ -1689,17 +1161,6 @@ class MeshMainViewModel(
         repository.toggleHomework(id)
     }
 
-    fun claimDailyGift(onResult: (String) -> Unit = {}) {
-        viewModelScope.launch {
-            val resultMessage = repository.claimDailyGift()
-            onResult(resultMessage)
-        }
-    }
-
-    fun toggleInfiniteStars(enabled: Boolean) {
-        repository.setInfiniteStars(enabled)
-    }
-
     fun toggleCompactSchedule(enabled: Boolean) {
         sessionManager.isCompactSchedule = enabled
         _isCompactSchedule.value = enabled
@@ -1714,11 +1175,6 @@ class MeshMainViewModel(
         sessionManager.showWeightedGpa = enabled
         _showWeightedGpa.value = enabled
         repository.refreshLiveGpaAndRating()
-    }
-
-    fun toggleHideCompletedQuests(enabled: Boolean) {
-        sessionManager.hideCompletedQuests = enabled
-        _hideCompletedQuests.value = enabled
     }
 
     fun toggleEnableSpringPhysics(enabled: Boolean) {
@@ -1988,7 +1444,6 @@ class MeshMainViewModel(
     }
 
     fun addDashboardBlock(block: DashboardBlockType) {
-        if (!isCollegeRegion.value && block.collegeOnly) return
         val current = dashboardBlocks.value
         if (block in current) return
         saveCustomDashboardBlocks(current + block)
@@ -2039,15 +1494,6 @@ class MeshMainViewModel(
                 _pendingSettingsTab.value = result.settingsTabKey
                 _pendingSettingsCardKey.value = result.id
                 selectTab(MainTab.SETTINGS)
-            }
-            result.targetTab == MainTab.CIRCLES && (result.circleId != null || !result.circleQuery.isNullOrBlank()) -> {
-                val queryStr = result.circleQuery ?: result.circleId?.toString()
-                _pendingCircleSearchQuery.value = queryStr
-                _pendingCircleSelectId.value = result.circleId
-                selectTab(MainTab.CIRCLES)
-                if (!queryStr.isNullOrBlank()) {
-                    searchCircles(queryStr)
-                }
             }
             else -> selectTab(result.targetTab)
         }
@@ -2151,11 +1597,9 @@ class MeshMainViewModel(
         val scored = mutableListOf<Pair<Int, DockSearchResult>>()
 
         val region = RegionRegistry.currentRegion
-        val isGosuslugiProvider = region.isGosuslugiProvider
         fun scoreTabEntry(entry: SearchTabEntry) {
             val tab = entry.tab
             if (!region.isDrawerTabSupported(tab.name)) return
-            if (tab == MainTab.MOSKVENOK && region.supportsCampusCardQr && !_cookieSessionLogin.value) return
             val score = fuzzyScore(q, entry.title, entry.keywords)
             if (score != null) {
                 scored.add(
@@ -2171,11 +1615,6 @@ class MeshMainViewModel(
         }
         for (entry in BASE_SEARCH_TAB_ENTRIES) {
             scoreTabEntry(entry)
-        }
-        if (isCollegeRegion.value) {
-            for (entry in COLLEGE_SEARCH_TAB_ENTRIES) {
-                scoreTabEntry(entry)
-            }
         }
 
         for (summary in subjectSummaries.value) {
@@ -2260,89 +1699,6 @@ class MeshMainViewModel(
             }
         }
 
-        val cleanedDigits = query.trim().removePrefix("#").removePrefix("id:").removePrefix("ID:").trim()
-        val numericId = cleanedDigits.toLongOrNull()?.takeIf { it > 0L }
-
-        if (!isGosuslugiProvider) {
-            for (group in aeGroups.value) {
-                val idMatch = group.id > 0L && (group.id.toString() == cleanedDigits || group.id.toString().contains(cleanedDigits))
-                val score = if (idMatch) 0 else fuzzyScore(q, group.name, group.organizationName, group.teacherName)
-                if (score != null) {
-                    scored.add(
-                        (score * 10 + 1) to DockSearchResult(
-                            id = "ae_group_${group.id}_${group.name}",
-                            title = group.name,
-                            subtitle = listOfNotNull(
-                                if (group.id > 0L) "Мой кружок · ID ${group.id}" else "Мой кружок",
-                                group.scheduleText.takeIf { it.isNotBlank() },
-                                group.organizationName.takeIf { it.isNotBlank() }
-                            ).joinToString(" · "),
-                            type = "CIRCLE",
-                            targetTab = MainTab.CIRCLES,
-                            circleQuery = if (group.id > 0L) group.id.toString() else group.name,
-                            circleId = group.id.takeIf { it > 0L }
-                        )
-                    )
-                }
-            }
-
-            for (circle in circleSearchResults.value) {
-                val idStr = circle.serviceId.toString()
-                val title = circle.programmShortName?.takeIf { it.isNotBlank() }
-                    ?: circle.classificatorName?.takeIf { it.isNotBlank() }
-                    ?: "Кружок #$idStr"
-                val idExact = numericId != null && circle.serviceId == numericId
-                val idPrefix = cleanedDigits.isNotBlank() && idStr.contains(cleanedDigits)
-                val score = when {
-                    idExact -> 0
-                    idPrefix -> 1
-                    else -> fuzzyScore(q, title, circle.classificatorName.orEmpty(), circle.organization?.name.orEmpty())
-                }
-                if (score != null) {
-                    scored.add(
-                        (score * 10 + 2) to DockSearchResult(
-                            id = "circle_${circle.serviceId}",
-                            title = title,
-                            subtitle = listOfNotNull(
-                                "ID ${circle.serviceId}",
-                                circle.organization?.name,
-                                circle.financingDescription?.takeIf { it.isNotBlank() }
-                            ).joinToString(" · "),
-                            type = "CIRCLE",
-                            targetTab = MainTab.CIRCLES,
-                            circleQuery = idStr,
-                            circleId = circle.serviceId
-                        )
-                    )
-                }
-            }
-
-            if (numericId != null) {
-                scored.add(
-                    8 to DockSearchResult(
-                        id = "circle_lookup_id_$numericId",
-                        title = "Найти кружок по ID $numericId",
-                        subtitle = "Поиск в каталоге кружков и секций МЭШ",
-                        type = "CIRCLE",
-                        targetTab = MainTab.CIRCLES,
-                        circleQuery = numericId.toString(),
-                        circleId = numericId
-                    )
-                )
-            } else if (query.trim().length >= 3) {
-                scored.add(
-                    38 to DockSearchResult(
-                        id = "circle_lookup_text_${query.trim().lowercase()}",
-                        title = "Искать «${query.trim()}» в кружках",
-                        subtitle = "Каталог кружков и секций МЭШ",
-                        type = "CIRCLE",
-                        targetTab = MainTab.CIRCLES,
-                        circleQuery = query.trim()
-                    )
-                )
-            }
-        }
-
         return scored
             .sortedBy { it.first }
             .map { it.second }
@@ -2390,27 +1746,6 @@ class MeshMainViewModel(
             sessionManager.migratedSoftSkillsDrawerV1 = true
             sessionManager.drawerVisibleTabs = parsed.joinToString(",") { it.name }
         }
-        if (!sessionManager.migratedCollegeDrawerV1) {
-            parsed.add(MainTab.GRADEBOOK)
-            parsed.add(MainTab.STUDENT_CARD)
-            sessionManager.migratedCollegeDrawerV1 = true
-            sessionManager.drawerVisibleTabs = parsed.joinToString(",") { it.name }
-        }
-        if (!sessionManager.migratedCirclesDrawerV1) {
-            parsed.add(MainTab.CIRCLES)
-            sessionManager.migratedCirclesDrawerV1 = true
-            sessionManager.drawerVisibleTabs = parsed.joinToString(",") { it.name }
-        }
-        if (!sessionManager.migratedMoskvenokDrawerV1) {
-            parsed.add(MainTab.MOSKVENOK)
-            sessionManager.migratedMoskvenokDrawerV1 = true
-            sessionManager.drawerVisibleTabs = parsed.joinToString(",") { it.name }
-        }
-        if (!sessionManager.migratedWorkbookDrawerV1) {
-            parsed.add(MainTab.WORKBOOK)
-            sessionManager.migratedWorkbookDrawerV1 = true
-            sessionManager.drawerVisibleTabs = parsed.joinToString(",") { it.name }
-        }
         parsed.add(MainTab.SETTINGS)
         return parsed
     }
@@ -2423,19 +1758,11 @@ class MeshMainViewModel(
             MainTab.MARKS
         )
         private val DEFAULT_DRAWER_TABS = setOf(
-            MainTab.MEALS,
-            MainTab.MOSKVENOK,
             MainTab.ATTENDANCE,
             MainTab.CLASSMATES,
-            MainTab.CIRCLES,
             MainTab.SOFT_SKILLS,
-            MainTab.WORKBOOK,
             MainTab.PORTFOLIO,
-            MainTab.GIFTS,
-            MainTab.TOURNAMENTS,
             MainTab.RATING,
-            MainTab.GRADEBOOK,
-            MainTab.STUDENT_CARD,
             MainTab.SETTINGS
         )
     }
@@ -2458,16 +1785,6 @@ class MeshMainViewModel(
     fun toggleShowScheduleReplacement(enabled: Boolean) {
         sessionManager.showScheduleReplacement = enabled
         _showScheduleReplacement.value = enabled
-    }
-
-    fun toggleShowCollegeIcons(enabled: Boolean) {
-        sessionManager.showCollegeIcons = enabled
-        _showCollegeIcons.value = enabled
-    }
-
-    fun toggleMergeCollegePairs(enabled: Boolean) {
-        sessionManager.mergeCollegePairs = enabled
-        _mergeCollegePairs.value = enabled
     }
 
     fun toggleShowScheduleTeacher(enabled: Boolean) {
@@ -2528,30 +1845,6 @@ class MeshMainViewModel(
         sessionManager.snowCustomSize = _snowCustomSize.value
     }
 
-    fun unlockReward(id: String) {
-        repository.unlockReward(id)
-    }
-
-    fun sendGift(
-        rewardId: String,
-        costStars: Int,
-        gamificationId: String,
-        comment: String,
-        isAnonymous: Boolean,
-        onResult: (Boolean, String) -> Unit
-    ) {
-        viewModelScope.launch {
-            val (success, message) = repository.sendGift(
-                rewardId = rewardId,
-                costStars = costStars,
-                gamificationId = gamificationId,
-                comment = comment,
-                isAnonymous = isAnonymous
-            )
-            onResult(success, message)
-        }
-    }
-
     fun saveAuthToken(token: String) {
         if (sessionManager.authToken != token) {
             val preservedProfileId = sessionManager.profileId.takeIf { it.isNotBlank() }
@@ -2605,9 +1898,6 @@ class MeshMainViewModel(
                         requestedPeriodId = softSkillsState.value.selectedPeriodId
                     )
                 }
-                if (_currentTab.value == MainTab.WORKBOOK || workbookState.value.subjects.isNotEmpty()) {
-                    repository.fetchWorkbookOverview(forceRefresh = force)
-                }
                 launch {
                     try {
                         repository.refreshEventsFeed()
@@ -2648,18 +1938,8 @@ class MeshMainViewModel(
         platformClearWebCookies()
         repository.logout()
         sessionManager.authCookies = null
-        sessionManager.mosIdSession = null
         setCookieSessionLogin(false)
         _currentTab.value = MainTab.AUTH
-    }
-
-    fun autoCompleteAllQuests(onCompleted: (AutoCompleteResult) -> Unit) {
-        viewModelScope.launch {
-            _isAutoCompleting.value = true
-            val result = repository.autoCompleteAllQuests()
-            _isAutoCompleting.value = false
-            onCompleted(result)
-        }
     }
 
     fun uploadAvatar(bytes: ByteArray, fileName: String, onResult: (Boolean, String?) -> Unit) {
@@ -2674,128 +1954,6 @@ class MeshMainViewModel(
             val (success, error) = repository.deleteAvatar()
             onResult(success, error)
         }
-    }
-
-    private val _isGiftSendActive = MutableStateFlow(false)
-    val isGiftSendActive: StateFlow<Boolean> = _isGiftSendActive.asStateFlow()
-
-    private val yearWrappedRepository by lazy {
-        ru.mesh.expressive.feature.wrapped.YearWrappedRepository(repository, sessionManager)
-    }
-
-    private val _isYearWrappedActive = MutableStateFlow(false)
-    val isYearWrappedActive: StateFlow<Boolean> = _isYearWrappedActive.asStateFlow()
-
-    private val _yearWrappedUiState = MutableStateFlow<ru.mesh.expressive.feature.wrapped.YearWrappedUiState>(
-        ru.mesh.expressive.feature.wrapped.YearWrappedUiState.Idle
-    )
-    val yearWrappedUiState: StateFlow<ru.mesh.expressive.feature.wrapped.YearWrappedUiState> =
-        _yearWrappedUiState.asStateFlow()
-
-    private var yearWrappedLoadJob: Job? = null
-
-    fun openYearWrapped(forceReload: Boolean = false) {
-        if (!ru.mesh.expressive.feature.wrapped.YearWrappedAvailability.isAvailable()) return
-        _isYearWrappedActive.value = true
-        val current = _yearWrappedUiState.value
-        if (!forceReload && current is ru.mesh.expressive.feature.wrapped.YearWrappedUiState.Ready) {
-            return
-        }
-        yearWrappedLoadJob?.cancel()
-        yearWrappedLoadJob = viewModelScope.launch {
-            val targetYear = ru.mesh.expressive.feature.wrapped.YearWrappedAvailability.targetCalendarYear()
-            _yearWrappedUiState.value = ru.mesh.expressive.feature.wrapped.YearWrappedUiState.Loading(
-                progress = 0.08f,
-                stageLabel = "Подготавливаем итоги $targetYear года..."
-            )
-            try {
-                val data = yearWrappedRepository.collectCalendarYearWrapped(
-                    year = targetYear,
-                    onProgress = { progress, stage ->
-                        _yearWrappedUiState.value = ru.mesh.expressive.feature.wrapped.YearWrappedUiState.Loading(
-                            progress = progress,
-                            stageLabel = stage
-                        )
-                    }
-                )
-                _yearWrappedUiState.value = ru.mesh.expressive.feature.wrapped.YearWrappedUiState.Ready(data)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _yearWrappedUiState.value = ru.mesh.expressive.feature.wrapped.YearWrappedUiState.Error(
-                    e.message?.takeIf { it.isNotBlank() } ?: "Проверь подключение к сети и попробуй снова."
-                )
-            }
-        }
-    }
-
-    fun retryYearWrapped() {
-        openYearWrapped(forceReload = true)
-    }
-
-    fun closeYearWrapped() {
-        _isYearWrappedActive.value = false
-    }
-
-    private val _selectedGiftForSend = MutableStateFlow<RewardItem?>(null)
-    val selectedGiftForSend: StateFlow<RewardItem?> = _selectedGiftForSend.asStateFlow()
-
-    private val _targetRecipientGamifId = MutableStateFlow<String?>(null)
-    val targetRecipientGamifId: StateFlow<String?> = _targetRecipientGamifId.asStateFlow()
-
-    private val _schoolClasses = MutableStateFlow<List<SchoolClassSearchItem>>(emptyList())
-    val schoolClasses: StateFlow<List<SchoolClassSearchItem>> = _schoolClasses.asStateFlow()
-
-    private val _selectedSchoolClassUid = MutableStateFlow<String?>(null)
-    val selectedSchoolClassUid: StateFlow<String?> = _selectedSchoolClassUid.asStateFlow()
-
-    private val _schoolClassStudents = MutableStateFlow<List<ClassmateItem>>(emptyList())
-    val schoolClassStudents: StateFlow<List<ClassmateItem>> = _schoolClassStudents.asStateFlow()
-
-    private val _isSchoolStudentsLoading = MutableStateFlow(false)
-    val isSchoolStudentsLoading: StateFlow<Boolean> = _isSchoolStudentsLoading.asStateFlow()
-
-    fun loadSchoolClassesIfNeeded() {
-        if (_schoolClasses.value.isNotEmpty()) return
-        viewModelScope.launch {
-            _isSchoolStudentsLoading.value = true
-            try {
-                val classes = repository.fetchSchoolClasses()
-                _schoolClasses.value = classes
-                val defaultClassUid = _selectedSchoolClassUid.value
-                    ?: classes.firstOrNull { it.uid != studentProfile.value.classUid }?.uid
-                    ?: classes.firstOrNull()?.uid
-                if (!defaultClassUid.isNullOrBlank()) {
-                    selectSchoolClass(defaultClassUid)
-                }
-            } finally {
-                _isSchoolStudentsLoading.value = false
-            }
-        }
-    }
-
-    fun selectSchoolClass(classUid: String) {
-        _selectedSchoolClassUid.value = classUid
-        viewModelScope.launch {
-            _isSchoolStudentsLoading.value = true
-            try {
-                _schoolClassStudents.value = repository.fetchClassStudents(classUid)
-            } finally {
-                _isSchoolStudentsLoading.value = false
-            }
-        }
-    }
-
-    fun openGiftSend(gift: RewardItem? = null, recipientGamifId: String? = null) {
-        _selectedGiftForSend.value = gift
-        _targetRecipientGamifId.value = recipientGamifId
-        _isGiftSendActive.value = true
-    }
-
-    fun closeGiftSend() {
-        _isGiftSendActive.value = false
-        _selectedGiftForSend.value = null
-        _targetRecipientGamifId.value = null
     }
 
     private val _roundingLimits = MutableStateFlow(repository.getCachedRoundingLimits())
@@ -2879,33 +2037,6 @@ class MeshMainViewModel(
 
     fun openLessonDetails(lesson: LessonScheduleItem) {
         _selectedLessonForDetails.value = lesson
-        val parts = lesson.mergedLessons?.takeIf { it.size > 1 }
-        if (parts != null) {
-            val partIds = parts.map { it.id.replace("ev_", "").substringBefore("_").toLongOrNull() }
-            if (partIds.any { it != null && it > 0 }) {
-                viewModelScope.launch {
-                    _isLessonDetailsLoading.value = true
-                    val enrichedParts = coroutineScope {
-                        parts.mapIndexed { idx, part ->
-                            async {
-                                val idLong = partIds[idx]
-                                val detailed = if (idLong != null && idLong > 0) {
-                                    repository.fetchLessonDetails(idLong, part.source)
-                                } else null
-                                applyLessonDetails(part, detailed)
-                            }
-                        }.awaitAll()
-                    }
-                    _selectedLessonForDetails.value = CollegeScheduleUtils.combineLessonPairDetails(
-                        parts = enrichedParts,
-                        pairNumber = lesson.lessonNumber
-                    )
-                    _isLessonDetailsLoading.value = false
-                }
-            }
-            return
-        }
-
         val lessonIdLong = lesson.id.replace("ev_", "").substringBefore("_").toLongOrNull()
         if (lessonIdLong != null && lessonIdLong > 0) {
             viewModelScope.launch {
@@ -3247,25 +2378,6 @@ class MeshMainViewModel(
     private val _activeTestExecutionTitle = MutableStateFlow<String?>(null)
     val activeTestExecutionTitle: StateFlow<String?> = _activeTestExecutionTitle.asStateFlow()
 
-    private val _busyWorkId = MutableStateFlow<String?>(null)
-    val busyWorkId: StateFlow<String?> = _busyWorkId.asStateFlow()
-
-    private var isGamificationWorkActive = false
-
-    private fun refreshGamificationWorksIfNeeded() {
-        if (!isGamificationWorkActive) return
-        isGamificationWorkActive = false
-        viewModelScope.launch {
-            repository.refreshGamificationWorks()
-        }
-    }
-
-    fun refreshMealsMenu() {
-        viewModelScope.launch {
-            repository.refreshMealsMenu()
-        }
-    }
-
     fun refreshEventsFeed() {
         viewModelScope.launch {
             repository.refreshEventsFeed()
@@ -3504,110 +2616,6 @@ class MeshMainViewModel(
         cdzResultRequestId++
         lastResultLaunchArgs = null
         _cdzResultState.value = CdzResultUiState()
-        refreshGamificationWorksIfNeeded()
-    }
-
-    fun loadTournaments() {
-        if (_isTournamentsLoading.value) return
-        viewModelScope.launch {
-            _isTournamentsLoading.value = true
-            _tournamentsError.value = null
-            val classLevelId = studentProfile.value.classLevelId
-            tournamentsRepository.loadTournaments(classLevelId, isFemale = false)
-                .onSuccess { list ->
-                    _tournaments.value = list
-                }
-                .onFailure { err ->
-                    _tournamentsError.value = err.message ?: "Ошибка загрузки турниров"
-                }
-            _isTournamentsLoading.value = false
-        }
-    }
-
-    fun openTournamentDetail(item: TournamentUiItem) {
-        _selectedTournamentDetail.value = item
-        viewModelScope.launch {
-            _isTournamentDetailLoading.value = true
-            tournamentsRepository.loadTournamentDetail(item.id, isFemale = false)
-                .onSuccess { payload ->
-                    _selectedTournamentDetail.value = payload.tournament
-                    _selectedTournamentParticipants.value = payload.participants
-                    _tournaments.value = _tournaments.value.map {
-                        if (it.id == payload.tournament.id) payload.tournament else it
-                    }
-                }
-            _isTournamentDetailLoading.value = false
-        }
-    }
-
-    fun clearSelectedTournament() {
-        _selectedTournamentDetail.value = null
-        _selectedTournamentParticipants.value = emptyList()
-    }
-
-    fun signUpTournament(workId: String, onResult: (Boolean, String) -> Unit) {
-        if (_isTournamentActionBusy.value) return
-        viewModelScope.launch {
-            _isTournamentActionBusy.value = true
-            tournamentsRepository.signUpTournament(workId)
-                .onSuccess {
-                    onResult(true, "Ты участвуешь в турнире")
-                    val current = _selectedTournamentDetail.value
-                    if (current != null && current.id == workId) {
-                        openTournamentDetail(current)
-                    } else {
-                        loadTournaments()
-                    }
-                }
-                .onFailure { err ->
-                    onResult(false, err.message ?: "Не удалось принять участие в турнире")
-                }
-            _isTournamentActionBusy.value = false
-        }
-    }
-
-    fun claimTournamentPoints(workId: String, onResult: (Boolean, String) -> Unit) {
-        if (_isTournamentActionBusy.value) return
-        viewModelScope.launch {
-            _isTournamentActionBusy.value = true
-            tournamentsRepository.claimTournamentPoints(workId)
-                .onSuccess {
-                    onResult(true, "Звёзды начислены")
-                    val current = _selectedTournamentDetail.value
-                    if (current != null && current.id == workId) {
-                        openTournamentDetail(current)
-                    } else {
-                        loadTournaments()
-                    }
-                }
-                .onFailure { err ->
-                    onResult(false, err.message ?: "Не удалось начислить звёзды")
-                }
-            _isTournamentActionBusy.value = false
-        }
-    }
-
-    fun startTournamentTask(
-        task: TournamentTaskUiItem,
-        tournamentId: String,
-        onError: (String) -> Unit
-    ) {
-        if (_isTournamentActionBusy.value) return
-        viewModelScope.launch {
-            _isTournamentActionBusy.value = true
-            tournamentsRepository.launchTournamentTask(task, tournamentId)
-                .onSuccess { url ->
-                    openTestExecution(
-                        url = url,
-                        title = task.title.ifBlank { "Задание турнира" },
-                        fromGamificationWork = true
-                    )
-                }
-                .onFailure { err ->
-                    onError(err.message ?: "Не удалось открыть задание")
-                }
-            _isTournamentActionBusy.value = false
-        }
     }
 
     fun openTestExecution(
@@ -3617,11 +2625,9 @@ class MeshMainViewModel(
         materialUuid: String? = null,
         lessonId: Long? = null,
         typeName: String? = null,
-        fromGamificationWork: Boolean = false,
     ) {
         closeLessonDetails()
         closeHomeworkDetails()
-        isGamificationWorkActive = fromGamificationWork
         if (CdzResultUrl.isResultUrl(url)) {
             openCdzResult(url, title)
             return
@@ -3677,7 +2683,6 @@ class MeshMainViewModel(
             openCdzResult(url, title)
             return
         }
-        isGamificationWorkActive = false
         lastTestRawUrl = url
         lastTestTitle = title
         lastTestHomeworkEntryId = homeworkEntryId
@@ -3701,7 +2706,6 @@ class MeshMainViewModel(
             openCdzResult(url, title)
             return
         }
-        isGamificationWorkActive = false
         lastTestRawUrl = url
         lastTestTitle = title
         lastTestHomeworkEntryId = homeworkEntryId
@@ -3742,12 +2746,10 @@ class MeshMainViewModel(
 
     fun closeCdzSolve() {
         _activeCdzSolve.value = null
-        refreshGamificationWorksIfNeeded()
     }
 
     fun refreshTestExecution(): Boolean {
         val rawUrl = lastTestRawUrl ?: return false
-        if (isGamificationWorkActive) return false
         viewModelScope.launch {
             val resolvedUrl = repository.resolveTestLaunchUrl(
                 rawUrl = rawUrl,
@@ -3760,42 +2762,9 @@ class MeshMainViewModel(
         return true
     }
 
-    fun startGamificationWork(work: WorkItem, onError: (String) -> Unit) {
-        if (_busyWorkId.value != null) return
-        viewModelScope.launch {
-            _busyWorkId.value = work.id
-            val result = repository.launchGamificationWork(work)
-            _busyWorkId.value = null
-            result.onSuccess { url ->
-                openTestExecution(
-                    url = url,
-                    title = work.title.ifBlank { "Задание за звезды" },
-                    fromGamificationWork = true,
-                )
-            }.onFailure { err ->
-                onError(err.message ?: "Не удалось открыть задание. Попробуй позже")
-            }
-        }
-    }
-
-    fun claimGamificationWorkPoints(work: WorkItem, onResult: (Boolean, String) -> Unit) {
-        if (_busyWorkId.value != null) return
-        viewModelScope.launch {
-            _busyWorkId.value = work.id
-            val result = repository.claimWorkPoints(work)
-            _busyWorkId.value = null
-            result.onSuccess { stars ->
-                onResult(true, "Звезды начислены (+$stars)")
-            }.onFailure { err ->
-                onResult(false, err.message ?: "Не удалось начислить звезды. Попробуй позже")
-            }
-        }
-    }
-
     fun closeTestExecution() {
         _activeTestExecutionUrl.value = null
         _activeTestExecutionTitle.value = null
-        refreshGamificationWorksIfNeeded()
     }
 
     private val _isDownloadingFile = MutableStateFlow(false)
@@ -4002,51 +2971,5 @@ class MeshMainViewModel(
 
     fun clearPortfolioItemDetail() {
         _selectedPortfolioDetail.value = null
-    }
-
-    fun loadCollegeStudentCard(forceRefresh: Boolean = true) {
-        viewModelScope.launch {
-            repository.fetchCollegeStudentCard(forceRefresh = forceRefresh)
-        }
-    }
-
-    fun refreshCollegeStudentCardQr() {
-        viewModelScope.launch {
-            repository.createCollegeStudentCardQr()
-        }
-    }
-
-    fun loadCollegeAttestation(
-        cacheKey: String,
-        attestationForms: List<String>,
-        academicYearId: Int? = null,
-        isCurrentYear: Boolean? = null,
-        forceRefresh: Boolean = true
-    ) {
-        viewModelScope.launch {
-            repository.fetchCollegeAttestation(
-                cacheKey = cacheKey,
-                attestationForms = attestationForms,
-                academicYearId = academicYearId,
-                isCurrentYear = isCurrentYear,
-                forceRefresh = forceRefresh
-            )
-        }
-    }
-
-    fun downloadAttestationPdf() {
-        if (_isAttestationPdfDownloading.value) return
-        viewModelScope.launch {
-            _isAttestationPdfDownloading.value = true
-            try {
-                val url = "https://school.mos.ru/api/college/v1/attestation/pdf"
-                downloadAttachment(url, "attestation.pdf", openAfterDownload = true)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (_: Exception) {
-            } finally {
-                _isAttestationPdfDownloading.value = false
-            }
-        }
     }
 }

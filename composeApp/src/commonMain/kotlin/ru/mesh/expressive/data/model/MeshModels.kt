@@ -794,7 +794,7 @@ data class StudyPeriodOption(
 )
 
 /**
- * Геймификация: Профиль и звезды
+ * Профиль в сервисе класса/рейтинга (используется для сопоставления одноклассников)
  */
 @Serializable
 data class GamificationProfile(
@@ -808,26 +808,7 @@ data class GamificationProfile(
     val firstName: String? = null,
 
     @SerialName("lastName")
-    val lastName: String? = null,
-
-    @SerialName("balance")
-    val coinsCount: Int = 0,
-
-    @SerialName("spentPoints")
-    val coinsSpent: Int = 0,
-
-    @SerialName("level")
-    val level: Int = 1,
-
-    @SerialName("points")
-    val currentXp: Int = 0,
-
-    @SerialName("nextLevelXp")
-    val nextLevelXp: Int = 1000,
-
-    val dailyGiftAvailable: Boolean = false,
-
-    val infiniteStarsOverride: Boolean = false
+    val lastName: String? = null
 )
 
 /**
@@ -877,35 +858,6 @@ data class ClassUidFilter(
     @SerialName("endedAt")
     val endedAt: String? = null
 )
-
-@Serializable
-data class ClassesSearchRequestBody(
-    @SerialName("filters")
-    val filters: ClassesSearchFilters
-)
-
-@Serializable
-data class ClassesSearchFilters(
-    @SerialName("organizationId")
-    val organizationId: Long
-)
-
-@Serializable
-data class SchoolClassSearchItem(
-    @SerialName("uid")
-    val uid: String = "",
-    @SerialName("parallelId")
-    val parallelId: Int? = null,
-    @SerialName("letter")
-    val letter: String? = null,
-    @SerialName("name")
-    val name: String? = null
-) {
-    val displayName: String
-        get() = name?.takeIf { it.isNotBlank() }
-            ?: listOfNotNull(parallelId?.toString(), letter?.takeIf { it.isNotBlank() }).joinToString("-")
-                .ifBlank { uid }
-}
 
 @Serializable
 data class ClassRankPersonItem(
@@ -1019,52 +971,6 @@ data class PersonSearchItem(
     val isBirthdayToday: Boolean = false
 )
 
-/**
- * Лидер в рейтинге щедрости
- */
-@Serializable
-data class StarLeaderItem(
-    val rank: Int = 0,
-    val name: String = "",
-    val className: String = "",
-    val spentStars: Int = 0,
-    val gamificationId: String = "",
-    val isCurrentUser: Boolean = false
-)
-
-/**
- * Награда магазина
- */
-@Serializable
-data class RewardItem(
-    @SerialName("id")
-    val id: String = "",
-    @SerialName("name")
-    val title: String = "",
-    @SerialName("description")
-    val description: String? = null,
-    @SerialName("points")
-    val costStars: Int = 100,
-    @SerialName("imageUrl")
-    val iconName: String? = null,
-    @SerialName("animationUrl")
-    val animationUrl: String? = null,
-    @SerialName("rewardType")
-    val rewardType: String? = "GIFT",
-    @SerialName("balance")
-    val remainingStock: Int? = null,
-    @SerialName("isUnlocked")
-    val isUnlocked: Boolean = false
-)
-
-@Serializable
-data class ProfileRewardsRequestBody(
-    @SerialName("pagination")
-    val pagination: RewardsPaginationDTO = RewardsPaginationDTO(pageNumber = 1, pageSize = 50),
-    @SerialName("sorting")
-    val sorting: ProfileRewardsSortingDTO = ProfileRewardsSortingDTO()
-)
-
 @Serializable
 data class ProfileRewardsSortingDTO(
     @SerialName("orderBy")
@@ -1072,148 +978,6 @@ data class ProfileRewardsSortingDTO(
     @SerialName("direction")
     val direction: String = "DESC"
 )
-
-@Serializable
-data class ProfileRewardsResponse(
-    @SerialName("data")
-    val data: List<ProfileRewardItem>? = null,
-    @SerialName("content")
-    val content: List<ProfileRewardItem>? = null,
-    @SerialName("items")
-    val rawItems: List<ProfileRewardItem>? = null,
-    @SerialName("pagination")
-    val pagination: RewardsPaginationDTO? = null
-) {
-    val items: List<ProfileRewardItem>
-        get() = data ?: content ?: rawItems ?: emptyList()
-}
-
-@Serializable
-data class ProfileRewardItem(
-    @SerialName("id")
-    val id: Long = 0L,
-    @SerialName("profileRewardId")
-    val profileRewardId: Long = 0L,
-    @SerialName("name")
-    val name: String = "",
-    @SerialName("comment")
-    val comment: String? = null,
-    @SerialName("sendingMode")
-    val sendingMode: String = "PUBLIC",
-    @SerialName("from")
-    val from: PersonSearchItem? = null,
-    @SerialName("to")
-    val to: PersonSearchItem? = null,
-    @SerialName("imageUrl")
-    val imageUrl: String? = null,
-    @SerialName("animationUrl")
-    val animationUrl: String? = null,
-    @SerialName("purchasedAt")
-    val purchasedAt: String? = null
-)
-
-@Serializable
-data class SendRewardGiftRequest(
-    @SerialName("comment")
-    val comment: String = "",
-    @SerialName("recipientProfileIds")
-    val recipientProfileIds: List<Long> = emptyList(),
-    @SerialName("sendingMode")
-    val sendingMode: String = "PUBLIC"
-)
-
-/**
- * Статус выполнения задания за звезды
- */
-@Serializable
-enum class WorkExecutionStatus {
-    INCOMPLETE,
-    PENDING,
-    COMPLETED
-}
-
-@Serializable
-data class WorkMaterialItem(
-    @SerialName("id")
-    val id: String? = null,
-    @SerialName("externalId")
-    val externalId: String? = null,
-    @SerialName("title")
-    @JsonNames("name")
-    val title: String? = null,
-    @SerialName("subsequence")
-    val subsequence: Int? = null,
-    @SerialName("workId")
-    val workId: String? = null,
-    @SerialName("executionResult")
-    val executionResult: String? = null
-)
-
-@Serializable
-data class WorkSubTypeDTO(
-    @SerialName("id")
-    val id: Int? = null,
-    @SerialName("name")
-    val name: String? = null
-)
-
-/**
- * Задание за звезды
- */
-@Serializable
-data class WorkItem(
-    @SerialName("id")
-    val id: String = "",
-    @SerialName("name")
-    @JsonNames("title")
-    val title: String = "",
-    @SerialName("description")
-    val description: String? = null,
-    @SerialName("points")
-    @JsonNames("coinsCount")
-    val rewardStars: Int = 50,
-    @SerialName("imageUrl")
-    val imageUrl: String? = null,
-    @SerialName("state")
-    val state: String? = null,
-    @SerialName("isPointsAvailable")
-    val isPointsAvailable: Boolean? = null,
-    @SerialName("executionStatus")
-    val executionStatus: String? = null,
-    @SerialName("executionResult")
-    val executionResult: String? = null,
-    @SerialName("materials")
-    val materials: List<WorkMaterialItem>? = null,
-    @SerialName("workSubType")
-    val workSubType: WorkSubTypeDTO? = null,
-    @SerialName("isCompleted")
-    val isCompletedLegacy: Boolean? = null
-) {
-    val materialId: String?
-        get() = materials?.firstOrNull()?.externalId?.takeIf { it.isNotBlank() }
-
-    val periodLabel: String?
-        get() = when (workSubType?.id) {
-            1 -> "Задание дня"
-            null, 0 -> null
-            else -> "Задание недели"
-        }
-
-    val status: WorkExecutionStatus
-        get() = when {
-            state != null -> when {
-                state == "ACCESSIBLE" && isPointsAvailable == true -> WorkExecutionStatus.PENDING
-                state == "ACCESSIBLE" && materialId != null -> WorkExecutionStatus.INCOMPLETE
-                else -> WorkExecutionStatus.COMPLETED
-            }
-            isCompletedLegacy == true -> WorkExecutionStatus.COMPLETED
-            materialId != null -> WorkExecutionStatus.INCOMPLETE
-            else -> WorkExecutionStatus.PENDING
-        }
-
-    val isCompleted: Boolean
-        get() = status == WorkExecutionStatus.COMPLETED
-}
 
 /**
  * Рейтинг успеваемости
@@ -1237,67 +1001,6 @@ data class RatingInfo(
 
     @SerialName("rankDelta")
     val rankChange: Int = 0
-)
-
-/**
- * Москвёнок (Питание и карта)
- */
-@Serializable
-data class MealsBalance(
-    val clientBalanceRub: Double = 0.0,
-    val dailyLimitRub: Double? = null,
-    val hotMealSubscribed: Boolean = false,
-    val cardId: String = "",
-    val transactions: List<MealTransaction> = emptyList(),
-    val menuItems: List<MealMenuItem>? = emptyList(),
-    val preorders: List<MealPreorderItem>? = emptyList()
-)
-
-@Serializable
-data class MealPreorderItem(
-    val id: String = "",
-    val date: String = "",
-    val title: String = "",
-    val dishes: List<String> = emptyList(),
-    val priceRub: Double = 0.0,
-    val status: Int = 0
-)
-
-@Serializable
-data class MealMenuItem(
-    val date: String = "",
-    val category: String = "",
-    val title: String = "",
-    val dishes: List<String> = emptyList(),
-    val priceRub: Double? = null
-)
-
-@Serializable
-data class MealTransactionItem(
-    @SerialName("name")
-    val name: String = "",
-    @SerialName("amount")
-    val amount: Int = 1,
-    @SerialName("price")
-    val priceRub: Double? = null
-)
-
-@Serializable
-data class MealTransaction(
-    @SerialName("id")
-    val id: String = "",
-    @SerialName("title")
-    val title: String = "",
-    @SerialName("amount")
-    val amountRub: Double = 0.0,
-    @SerialName("date")
-    val timestamp: String = "",
-    @SerialName("isDebit")
-    val isDebit: Boolean = true,
-    @SerialName("isPreferential")
-    val isPreferential: Boolean = false,
-    @SerialName("items")
-    val items: List<MealTransactionItem> = emptyList()
 )
 
 /**
@@ -1902,159 +1605,25 @@ data class FeedEventItem(
 )
 
 @Serializable
-data class CircleSearchLimit(
-    @SerialName("minValue") val minValue: Int = 1,
-    @SerialName("maxValue") val maxValue: Int = 25
-)
-
-@Serializable
-data class CircleSearchRequest(
-    @SerialName("searchString") val searchString: String? = null,
-    @SerialName("searchResultLimit") val searchResultLimit: CircleSearchLimit = CircleSearchLimit(1, 25),
-    @SerialName("isOpen") val isOpen: Boolean? = null,
-    @SerialName("excludeScheduleSlots") val excludeScheduleSlots: Boolean = false
-)
-
-@Serializable
-data class CircleSearchResponse(
-    @SerialName("searchState") val searchState: Int = 0,
-    @SerialName("searchMessage") val searchMessage: String? = null,
-    @SerialName("totalRowCount") val totalRowCount: Int = 0,
-    @SerialName("countOfMatchesToCondition") val countOfMatchesToCondition: Int = 0,
-    @SerialName("searchResItems") val searchResItems: List<CircleItem> = emptyList()
-)
-
-@Serializable
-data class CircleAgeRange(
-    @SerialName("minValue") val minValue: Int? = null,
-    @SerialName("maxValue") val maxValue: Int? = null
-)
-
-@Serializable
-data class CircleResourceContact(
-    @SerialName("name") val name: String? = null,
-    @SerialName("position") val position: String? = null,
-    @SerialName("phone") val phone: String? = null,
-    @SerialName("email") val email: String? = null
-)
-
-@Serializable
-data class CircleOrganization(
-    @SerialName("name") val name: String? = null,
-    @SerialName("inn") val inn: String? = null
-)
-
-@Serializable
-data class CircleAddress(
-    @SerialName("fullAddress") val fullAddress: String? = null
-)
-
-@Serializable
-data class CirclePlaceService(
-    @SerialName("placeServiceId") val placeServiceId: Long? = null,
-    @SerialName("name") val name: String? = null,
-    @SerialName("address") val address: CircleAddress? = null
-)
-
-@Serializable
-data class CircleLearnSchedule(
-    @SerialName("scheduleString") val scheduleString: String? = null
-)
-
-@Serializable
-data class CircleServiceClass(
-    @SerialName("serviceClassId") val serviceClassId: Long? = null,
-    @SerialName("serviceClassCode") val serviceClassCode: String? = null,
-    @SerialName("serviceClassName") val serviceClassName: String? = null,
-    @SerialName("teacher") val teacher: String? = null,
-    @SerialName("learnSchedule") val learnSchedule: List<CircleLearnSchedule> = emptyList()
-)
-
-@Serializable
-data class CircleSlot(
-    @SerialName("slotId") val slotId: String? = null,
-    @SerialName("volume") val volume: Int? = null,
-    @SerialName("volumeUsed") val volumeUsed: Int? = null,
-    @SerialName("serviceClass") val serviceClass: CircleServiceClass? = null
-)
-
-@Serializable
-data class CirclePayment(
-    @SerialName("sumPerPeriod") val sumPerPeriod: Double? = null,
-    @SerialName("sumPerLesson") val sumPerLesson: Double? = null
-)
-
-@Serializable
-data class CircleDuration(
-    @SerialName("years") val years: Int? = null,
-    @SerialName("months") val months: Int? = null,
-    @SerialName("weeks") val weeks: Int? = null,
-    @SerialName("days") val days: Int? = null
-)
-
-@Serializable
-data class CircleItem(
-    @SerialName("serviceId") val serviceId: Long = 0L,
-    @SerialName("isOpen") val isOpen: Boolean = false,
-    @SerialName("classificatorName") val classificatorName: String? = null,
-    @SerialName("programmShortName") val programmShortName: String? = null,
-    @SerialName("programmService") val programmService: String? = null,
-    @SerialName("description") val description: String? = null,
-    @SerialName("educationType") val educationType: String? = null,
-    @SerialName("programmLevel") val programmLevel: String? = null,
-    @SerialName("typeFinancing") val typeFinancing: Int = 0,
-    @SerialName("financingDescription") val financingDescription: String? = null,
-    @SerialName("scheduleOfService") val scheduleOfService: String? = null,
-    @SerialName("availablePlaces") val availablePlaces: Int = 0,
-    @SerialName("ageMale") val ageMale: CircleAgeRange? = null,
-    @SerialName("ageFemale") val ageFemale: CircleAgeRange? = null,
-    @SerialName("organizationResourceType") val contacts: List<CircleResourceContact> = emptyList(),
-    @SerialName("organization") val organization: CircleOrganization? = null,
-    @SerialName("placeService") val placeService: CirclePlaceService? = null,
-    @SerialName("slots") val slots: List<CircleSlot> = emptyList(),
-    @SerialName("payment") val payment: CirclePayment? = null,
-    @SerialName("duration") val duration: CircleDuration? = null
-)
-
-@Serializable
-data class AeGroupItem(
-    val id: Long = 0L,
-    val name: String = "",
-    val organizationName: String = "",
-    val address: String = "",
-    val teacherName: String = "",
-    val scheduleText: String = ""
-)
-
-@Serializable
 enum class DashboardBlockType(
     val title: String,
     val subtitle: String,
-    val isCompact: Boolean,
-    val collegeOnly: Boolean = false
+    val isCompact: Boolean
 ) {
     PROFILE_HEADER("Профиль", "Имя, класс и учебное заведение", isCompact = false),
     GPA_CARD("Средний балл", "Текущий средний балл и переход к оценкам", isCompact = true),
-    MEALS_CARD("Москвёнок", "Баланс карты питания", isCompact = true),
-    COLLEGE_STUDENT_CARD("Студенческий", "QR-код и номер билета", isCompact = true, collegeOnly = true),
-    COLLEGE_GRADEBOOK_CARD("Зачётка", "Аттестация и ГИА", isCompact = true, collegeOnly = true),
     RECENT_MARKS("Последние оценки", "Горизонтальная лента с указанием предмета", isCompact = false),
     SCHEDULE("Расписание", "Уроки на сегодня и завтра", isCompact = false),
     HOMEWORK("Домашние задания", "Ближайшие невыполненные задания", isCompact = false),
     VACATIONS("Каникулы", "Ближайший период отдыха", isCompact = false);
 
     companion object {
-        fun defaultOrder(isCollegeRegion: Boolean): List<DashboardBlockType> = buildList {
-            add(PROFILE_HEADER)
-            add(GPA_CARD)
-            add(MEALS_CARD)
-            if (isCollegeRegion) {
-                add(COLLEGE_STUDENT_CARD)
-                add(COLLEGE_GRADEBOOK_CARD)
-            }
-            add(SCHEDULE)
-            add(HOMEWORK)
-            add(VACATIONS)
-        }
+        fun defaultOrder(): List<DashboardBlockType> = listOf(
+            PROFILE_HEADER,
+            GPA_CARD,
+            SCHEDULE,
+            HOMEWORK,
+            VACATIONS
+        )
     }
 }

@@ -11,10 +11,8 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
-import kotlinx.datetime.Clock
 import kotlinx.serialization.json.JsonElement
 import ru.mesh.expressive.util.RegionDiagnosticsLog
-import kotlin.concurrent.Volatile
 
 class ApiResponse<T>(
     val statusCode: Int,
@@ -51,31 +49,14 @@ internal suspend inline fun <reified T> executeMeshRequest(
 ): ApiResponse<T> {
     val parsed = ParsedUrl.parse(rawUrl)
     val region = RegionRegistry.currentRegion
-    val collegeRoleId = RegionRegistry.collegeRoleId
 
-    val targetHost = if (parsed.host == "school.mos.ru" && region.apiHost != "school.mos.ru") {
+    val targetHost = if (parsed.host == "school.mos.ru") {
         region.apiHost
     } else {
         parsed.host
     }
 
-    val useDirectSchoolApi = RegionRegistry.collegeUseDirectFamilyMobile ||
-        RegionRegistry.collegeMobileSubsystemOverride == "familymp"
-    val skipProfeducationRewrite = headersMap.entries.firstOrNull {
-        it.key.equals("X-Skip-Profeducation-Rewrite", ignoreCase = true)
-    }?.value == "1" || useDirectSchoolApi
-
-    var path = parsed.path
-    if (region.isCollege) {
-        path = when {
-            path.startsWith("/api/ej/") && !skipProfeducationRewrite -> path.replaceFirst("/api/ej/", "/api/profeducation/")
-            path.startsWith("/api/family/mobile/") && !skipProfeducationRewrite -> path.replaceFirst("/api/family/mobile/", "/api/profeducation/family/mobile/")
-            path.startsWith("/api/eventcalendar/") && !skipProfeducationRewrite -> path.replaceFirst("/api/eventcalendar/", "/api/profeducation/eventcalendar/")
-            path.startsWith("/api/family/ispp/") -> path.replaceFirst("/api/family/ispp/", "/api/profeducation/family/ispp/")
-            path == "/api/family/materials/v1/compilations" -> "/api/family/materials/v1/profeducation/compilations"
-            else -> path
-        }
-    }
+    val path = parsed.path
 
     val allQuery = ArrayList<Pair<String, String>>()
     for ((k, v) in parsed.queryParams) {
@@ -104,7 +85,6 @@ internal suspend inline fun <reified T> executeMeshRequest(
     val skipUnauthNotify = effectiveHeaders.keys.any { it.equals("X-Skip-Unauth-Notify", ignoreCase = true) }
     effectiveHeaders.keys.removeAll { it.equals("X-Skip-Unauth-Notify", ignoreCase = true) }
 
-    val forceAuthToken = effectiveHeaders.entries.firstOrNull { it.key.equals("X-Force-Auth-Token", ignoreCase = true) }?.value
     val forceSubsystem = effectiveHeaders.entries.firstOrNull { it.key.equals("X-Force-Subsystem", ignoreCase = true) }?.value
     effectiveHeaders.keys.removeAll {
         it.equals("X-Force-Auth-Token", ignoreCase = true) ||
@@ -112,54 +92,19 @@ internal suspend inline fun <reified T> executeMeshRequest(
             it.equals("X-Skip-Profeducation-Rewrite", ignoreCase = true)
     }
 
-    val isFamilyMobilePath = path.startsWith("/api/family/mobile/") ||
-        path.startsWith("/api/profeducation/family/mobile/")
-    val isDirectSchoolFallbackPath = region.isCollege &&
-        !path.startsWith("/api/profeducation/") && (
-            (useDirectSchoolApi && (
-                path.startsWith("/api/family/mobile/") ||
-                    path.startsWith("/api/eventcalendar/") ||
-                    path.startsWith("/api/ej/")
-                )) ||
-                path.startsWith("/api/additional_education/") ||
-                path.startsWith("/api/circles/") ||
-                path.startsWith("/api/soft_skills/")
-            )
-    val effectiveMobileSubsystem = when {
-        !forceSubsystem.isNullOrBlank() -> forceSubsystem
-        isDirectSchoolFallbackPath -> RegionRegistry.collegeMobileSubsystemOverride ?: "familymp"
-        region.isCollege && isFamilyMobilePath -> RegionRegistry.collegeMobileSubsystemOverride
-        else -> null
-    }
-    if (effectiveMobileSubsystem != null) {
-        setHeaderIgnoreCase(effectiveHeaders, "X-Mes-Subsystem", effectiveMobileSubsystem)
-    } else if (region.mesSubsystem != "familymp") {
-        val currentSubsystem = getHeaderIgnoreCase(effectiveHeaders, "X-Mes-Subsystem")
-        if (currentSubsystem == "familymp" || (currentSubsystem == "familyweb" && !path.startsWith("/api/family/web/"))) {
-            setHeaderIgnoreCase(effectiveHeaders, "X-Mes-Subsystem", region.mesSubsystem)
-        }
+    if (!forceSubsystem.isNullOrBlank()) {
+        setHeaderIgnoreCase(effectiveHeaders, "X-Mes-Subsystem", forceSubsystem)
     }
 
-    val isEjOrProfCore = path.startsWith("/api/ej/core/family/") || path.startsWith("/api/profeducation/core/family/")
-    val isWorkbookOrAttachmentsPath = path.startsWith("/api/ej/workbook/") ||
-        path.startsWith("/api/profeducation/workbook/") ||
-        path.startsWith("/api/ej/attachments/") ||
-        path.startsWith("/api/profeducation/attachments/")
-    if (isDirectSchoolFallbackPath) {
-        setHeaderIgnoreCase(effectiveHeaders, "X-Mes-RoleId", if (collegeRoleId == "2") "2" else "1")
-    } else if (region.isCollege && !path.contains("/acl/") && !path.startsWith("/api/family/web/") && getHeaderIgnoreCase(effectiveHeaders, "X-Mes-RoleId") == null) {
-        effectiveHeaders["X-Mes-RoleId"] = collegeRoleId
-    } else if (region.isMoscowRegion && !region.isCollege && (isFamilyMobilePath || isEjOrProfCore || isWorkbookOrAttachmentsPath) && getHeaderIgnoreCase(effectiveHeaders, "X-Mes-RoleId") == null) {
-        effectiveHeaders["X-Mes-RoleId"] = if (collegeRoleId == "2") "2" else "1"
-    }
-    if ((isEjOrProfCore || isWorkbookOrAttachmentsPath) && getHeaderIgnoreCase(effectiveHeaders, "Accept-Language") != "ru") {
+    val isFamilyMobilePath = path.startsWith("/api/family/mobile/")
+    val isEjCore = path.startsWith("/api/ej/core/family/")
+    val isAttachmentsPath = path.startsWith("/api/ej/attachments/")
+
+    if ((isEjCore || isAttachmentsPath) && getHeaderIgnoreCase(effectiveHeaders, "Accept-Language") != "ru") {
         setHeaderIgnoreCase(effectiveHeaders, "Accept-Language", "ru")
     }
-    if (isWorkbookOrAttachmentsPath && getHeaderIgnoreCase(effectiveHeaders, "client-type") == null) {
+    if (isAttachmentsPath && getHeaderIgnoreCase(effectiveHeaders, "client-type") == null) {
         effectiveHeaders["client-type"] = "diary-mobile"
-    }
-    if (region.isCollege && path.startsWith("/api/family/materials/") && getHeaderIgnoreCase(effectiveHeaders, "x-mes-globalroleid") != collegeRoleId) {
-        setHeaderIgnoreCase(effectiveHeaders, "x-mes-globalroleid", collegeRoleId)
     }
 
     if (isFamilyMobilePath) {
@@ -192,10 +137,8 @@ internal suspend inline fun <reified T> executeMeshRequest(
     val needsAuthToken = path.contains("/acl/") ||
         path.startsWith("/api/family/web/") ||
         path.startsWith("/api/family/materials/") ||
-        (path.startsWith("/api/ej/") && !isWorkbookOrAttachmentsPath) ||
-        path.startsWith("/api/profeducation/partners/") ||
-        path.startsWith("/api/avatarmanagement/") ||
-        (region.isCollege && isFamilyMobilePath && (forceAuthToken == "1" || RegionRegistry.collegeForceAuthToken))
+        (path.startsWith("/api/ej/") && !isAttachmentsPath) ||
+        path.startsWith("/api/avatarmanagement/")
     if (needsAuthToken &&
         authHeader != null &&
         authHeader.startsWith("Bearer ", ignoreCase = true) &&

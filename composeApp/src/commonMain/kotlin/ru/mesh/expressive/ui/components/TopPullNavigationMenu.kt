@@ -725,11 +725,7 @@ private fun TopMenuProfileHeader(
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 val display = ProfileNameFormatter.resolve(profile)
-                val regionLabel = if (ru.mesh.expressive.data.remote.RegionRegistry.currentRegion.isMoscowRegion) {
-                    "МЭШ"
-                } else {
-                    ru.mesh.expressive.data.remote.RegionRegistry.currentRegion.shortName
-                }
+                val regionLabel = ru.mesh.expressive.data.remote.RegionRegistry.DAGESTAN.shortName
                 Text(
                     text = display.name,
                     style = MaterialTheme.typography.titleSmall,

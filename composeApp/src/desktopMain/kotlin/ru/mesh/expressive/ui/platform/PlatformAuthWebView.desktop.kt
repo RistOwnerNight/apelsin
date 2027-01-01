@@ -65,7 +65,7 @@ actual fun PlatformAuthWebView(
                 textAlign = TextAlign.Center
             )
             Text(
-                text = "На Linux/Windows авторизация открывается в вашем браузере. Если после входа браузер не перенаправил автоматически, вставьте адрес перенаправления (dnevnik-mes://..., diary-po://..., gosuslugi-school://... или dnevnik-myschool://...) ниже.",
+                text = "На Linux/Windows авторизация открывается в вашем браузере. Если после входа браузер не перенаправил автоматически, вставьте адрес перенаправления (dnevnik-myschool://...) ниже.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center

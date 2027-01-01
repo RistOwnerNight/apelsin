@@ -58,10 +58,7 @@
             <string>ru.mesh.expressive.oauth</string>
             <key>CFBundleURLSchemes</key>
             <array>
-                <string>dnevnik-mes</string>
                 <string>dnevnik-myschool</string>
-                <string>diary-po</string>
-                <string>gosuslugi-school</string>
             </array>
         </dict>
     </array>

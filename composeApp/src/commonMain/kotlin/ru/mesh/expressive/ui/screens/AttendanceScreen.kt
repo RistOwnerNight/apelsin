@@ -119,7 +119,7 @@ fun AttendanceContent(
     val haptic = LocalHapticFeedback.current
     var showPlannedSheet by remember { mutableStateOf(false) }
     var activeFilter by remember { mutableStateOf(AttendanceFilter.ALL) }
-    val campusCardName = if (RegionRegistry.currentRegion.isMoscowRegion) "Москвёнок" else "Карта питания"
+    val campusCardName = "Турникет"
 
     val filteredDays = remember(attendance.days, activeFilter) {
         when (activeFilter) {
@@ -769,7 +769,7 @@ fun DailyAttendanceTimelineCard(
             if (dayVisits.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     dayVisits.forEach { visit ->
-                        MoskvenokTurnstileRow(visit = visit)
+                        TurnstileVisitRow(visit = visit)
                     }
                 }
             }
@@ -833,7 +833,7 @@ private fun DayStatusPill(text: String, bg: Color, fg: Color) {
 }
 
 @Composable
-fun MoskvenokTurnstileRow(visit: SchoolVisitRecord) {
+fun TurnstileVisitRow(visit: SchoolVisitRecord) {
     val isDark = LocalIsDarkTheme.current
     val (_, greenFg) = attendanceGreen(isDark)
     val inSchool = visit.isCurrentlyInSchool

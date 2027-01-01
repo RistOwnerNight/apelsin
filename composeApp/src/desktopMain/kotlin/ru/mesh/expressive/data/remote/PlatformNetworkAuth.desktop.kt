@@ -144,9 +144,9 @@ actual fun startDesktopOAuthCallbackServer(
                 <style>body{font-family:system-ui,sans-serif;background:#111318;color:#e2e2e9;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}
                 .card{background:#1d2026;padding:32px;border-radius:20px;max-width:480px}input,button{width:100%;padding:12px;border-radius:12px;border:1px solid #3c4048;margin-top:12px;box-sizing:border-box}
                 input{background:#111318;color:#fff}button{background:#a8c7fa;color:#062e6f;font-weight:600;border:none;cursor:pointer}</style></head>
-                <body><div class="card"><h2>Завершение входа в МЭШ</h2>
-                <p>Если браузер не перенаправил автоматически, вставьте скопированную ссылку возврата (dnevnik-mes://...):</p>
-                <form method="POST" action="/callback"><input name="redirect_url" placeholder="dnevnik-mes://oauth2redirect?code=..." required />
+                <body><div class="card"><h2>Завершение входа в Дневник</h2>
+                <p>Если браузер не перенаправил автоматически, вставьте скопированную ссылку возврата (dnevnik-myschool://...):</p>
+                <form method="POST" action="/callback"><input name="redirect_url" placeholder="dnevnik-myschool://oauth2redirect?code=..." required />
                 <button type="submit">Передать в приложение</button></form></div></body></html>
                 """.trimIndent()
             }
@@ -231,7 +231,7 @@ private fun ensureLinuxOAuthSchemeRegistered() {
             Exec=${handlerFile.absolutePath} %u
             Type=Application
             NoDisplay=true
-            MimeType=x-scheme-handler/dnevnik-mes;x-scheme-handler/diary-po;x-scheme-handler/gosuslugi-school;x-scheme-handler/dnevnik-myschool;
+            MimeType=x-scheme-handler/dnevnik-myschool;
         """.trimIndent() + "\n"
         if (!desktopFile.exists() || desktopFile.readText() != content) {
             desktopFile.writeText(content)
@@ -240,9 +240,6 @@ private fun ensureLinuxOAuthSchemeRegistered() {
                     "xdg-mime",
                     "default",
                     "mesh-expressive-oauth.desktop",
-                    "x-scheme-handler/dnevnik-mes",
-                    "x-scheme-handler/diary-po",
-                    "x-scheme-handler/gosuslugi-school",
                     "x-scheme-handler/dnevnik-myschool"
                 ).redirectErrorStream(true).start().waitFor()
             }
@@ -275,7 +272,7 @@ private fun ensureWindowsOAuthSchemeRegistered() {
             scriptFile.writeText(scriptContent)
         }
         val command = "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"${scriptFile.absolutePath}\" \"%1\""
-        listOf("dnevnik-mes", "diary-po", "gosuslugi-school", "dnevnik-myschool").forEach { scheme ->
+        listOf("dnevnik-myschool").forEach { scheme ->
             val baseKey = "HKCU\\Software\\Classes\\$scheme"
             ProcessBuilder("reg", "add", baseKey, "/ve", "/d", "URL:Mesh Expressive Protocol", "/f")
                 .redirectErrorStream(true).start().waitFor()

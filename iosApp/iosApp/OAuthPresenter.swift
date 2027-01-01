@@ -52,7 +52,7 @@ final class OAuthPresenter: NSObject, IOSOAuthPresenter {
                   $0.name == "redirect_uri" || $0.name == "redirect_url"
               })?.value,
               let callbackScheme = URLComponents(string: redirect)?.scheme?.lowercased(),
-              ["dnevnik-mes", "diary-po", "dnevnik-myschool", "gosuslugi-school"].contains(callbackScheme) else {
+              ["dnevnik-myschool"].contains(callbackScheme) else {
             request.completion.complete(redirectUrl: nil, errorMessage: "Некорректная ссылка для входа")
             return
         }

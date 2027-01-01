@@ -1034,10 +1034,8 @@ internal fun DesktopShellPreviewHost(
         DesktopNavEntry(MainTab.MARKS, "Оценки", "Оценки", mainTabMeta(MainTab.MARKS).first)
     )
     val school = listOf(
-        DesktopNavEntry(MainTab.MEALS, "Питание «Москвёнок»", "Питание", mainTabMeta(MainTab.MEALS).first),
         DesktopNavEntry(MainTab.ATTENDANCE, "Посещаемость", "Визиты", mainTabMeta(MainTab.ATTENDANCE).first),
-        DesktopNavEntry(MainTab.CLASSMATES, "Мой класс", "Класс", mainTabMeta(MainTab.CLASSMATES).first),
-        DesktopNavEntry(MainTab.WORKBOOK, "Электронная тетрадь", "Тетрадь", mainTabMeta(MainTab.WORKBOOK).first)
+        DesktopNavEntry(MainTab.CLASSMATES, "Мой класс", "Класс", mainTabMeta(MainTab.CLASSMATES).first)
     )
     val achievements = listOf(
         DesktopNavEntry(MainTab.PORTFOLIO, "Портфолио и Экзамены", "Портф.", mainTabMeta(MainTab.PORTFOLIO).first),

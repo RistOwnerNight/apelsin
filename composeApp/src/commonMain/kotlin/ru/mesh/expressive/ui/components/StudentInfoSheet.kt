@@ -112,11 +112,6 @@ fun StudentInfoSheet(
     }
 
     LaunchedEffect(profile.contingentGuid, refreshKey) {
-        val region = RegionRegistry.currentRegion
-        if (region.isGosuslugiProvider) {
-            state = StudentPersonDataState.UnsupportedRegion
-            return@LaunchedEffect
-        }
         state = StudentPersonDataState.Loading
         state = fetchStudentPersonData(sessionManager = sessionManager, profile = profile)
     }

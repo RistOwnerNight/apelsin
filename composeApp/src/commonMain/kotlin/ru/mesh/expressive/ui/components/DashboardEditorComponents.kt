@@ -114,7 +114,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.mesh.expressive.data.model.DashboardBlockType
 import ru.mesh.expressive.data.model.MarkItem
-import ru.mesh.expressive.data.model.MealsBalance
 import ru.mesh.expressive.data.model.StudentProfile
 import ru.mesh.expressive.ui.theme.ExpressiveCardShape
 import ru.mesh.expressive.ui.theme.M3Cookie7Shape
@@ -149,9 +148,6 @@ fun computeDashboardSpans(blocks: List<DashboardBlockType>): List<Int> {
 fun dashboardBlockIcon(type: DashboardBlockType): ImageVector = when (type) {
     DashboardBlockType.PROFILE_HEADER -> Icons.Rounded.Person
     DashboardBlockType.GPA_CARD -> Icons.AutoMirrored.Rounded.TrendingUp
-    DashboardBlockType.MEALS_CARD -> Icons.Rounded.Restaurant
-    DashboardBlockType.COLLEGE_STUDENT_CARD -> Icons.Rounded.Badge
-    DashboardBlockType.COLLEGE_GRADEBOOK_CARD -> Icons.AutoMirrored.Rounded.MenuBook
     DashboardBlockType.RECENT_MARKS -> Icons.Rounded.Grade
     DashboardBlockType.SCHEDULE -> Icons.Rounded.CalendarMonth
     DashboardBlockType.HOMEWORK -> Icons.AutoMirrored.Rounded.Assignment
@@ -880,7 +876,6 @@ fun AddDashboardBlockMenu(
     isLayoutModified: Boolean,
     profile: StudentProfile,
     activeGpa: Double,
-    meals: MealsBalance,
     recentMarks: List<MarkItem>,
     onSelectBlock: (DashboardBlockType) -> Unit,
     onResetDefault: () -> Unit,
@@ -1018,7 +1013,6 @@ fun AddDashboardBlockMenu(
                                 block = block,
                                 profile = profile,
                                 activeGpa = activeGpa,
-                                meals = meals,
                                 recentMarks = recentMarks,
                                 onClick = { onSelectBlock(block) }
                             )
@@ -1035,7 +1029,6 @@ private fun DashboardAddMenuOptionCard(
     block: DashboardBlockType,
     profile: StudentProfile,
     activeGpa: Double,
-    meals: MealsBalance,
     recentMarks: List<MarkItem>,
     onClick: () -> Unit
 ) {
@@ -1119,7 +1112,6 @@ private fun DashboardAddMenuOptionCard(
                 block = block,
                 profile = profile,
                 activeGpa = activeGpa,
-                meals = meals,
                 recentMarks = recentMarks
             )
         }
@@ -1131,7 +1123,6 @@ private fun DashboardBlockMiniPreview(
     block: DashboardBlockType,
     profile: StudentProfile,
     activeGpa: Double,
-    meals: MealsBalance,
     recentMarks: List<MarkItem>
 ) {
     Surface(
@@ -1273,76 +1264,6 @@ private fun DashboardBlockMiniPreview(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = ScoreGreen
-                    )
-                }
-            }
-
-            DashboardBlockType.MEALS_CARD -> {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Москвёнок",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "${formatDecimal(meals.clientBalanceRub, 2)} ₽",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MoskvionokBlue
-                    )
-                }
-            }
-
-            DashboardBlockType.COLLEGE_STUDENT_CARD -> {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Badge,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = "Студенческий · QR и билет",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            }
-
-            DashboardBlockType.COLLEGE_GRADEBOOK_CARD -> {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.MenuBook,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = if (profile.gradeBookNumber.isNotBlank()) {
-                            "Зачётка № ${profile.gradeBookNumber}"
-                        } else {
-                            "Зачётка · Аттестация и ГИА"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium
                     )
                 }
             }
@@ -1517,13 +1438,11 @@ fun AddDashboardBlockMenuPreview() {
                 visible = true,
                 availableBlocks = listOf(
                     DashboardBlockType.RECENT_MARKS,
-                    DashboardBlockType.MEALS_CARD,
                     DashboardBlockType.VACATIONS
                 ),
                 isLayoutModified = true,
                 profile = StudentProfile(firstName = "Александр", className = "10 «А»"),
                 activeGpa = 4.82,
-                meals = MealsBalance(clientBalanceRub = 450.50),
                 recentMarks = listOf(
                     MarkItem(id = "1", subject = "Алгебра", value = 5, rawValue = "5", weight = 2.0, date = "Сегодня"),
                     MarkItem(id = "2", subject = "Физика", value = 4, rawValue = "4", weight = 1.0, date = "Вчера"),

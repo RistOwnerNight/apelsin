@@ -9,15 +9,14 @@ class CookieJarStoreTest {
 
     @Test
     fun webLoginCookiesIsEmptyWithoutToken() {
-        assertTrue(CookieJarStore.webLoginCookies(null, isCollege = false, studentPersonId = "guid").isEmpty())
-        assertTrue(CookieJarStore.webLoginCookies("   ", isCollege = true, studentPersonId = null).isEmpty())
+        assertTrue(CookieJarStore.webLoginCookies(null, studentPersonId = "guid").isEmpty())
+        assertTrue(CookieJarStore.webLoginCookies("   ", studentPersonId = null).isEmpty())
     }
 
     @Test
     fun webLoginCookiesStripsBearerAndUsesSchoolRole() {
         val cookies = CookieJarStore.webLoginCookies(
             token = "Bearer eyJ.school.token",
-            isCollege = false,
             studentPersonId = "  student-guid  ",
         )
 
@@ -27,15 +26,14 @@ class CookieJarStoreTest {
     }
 
     @Test
-    fun webLoginCookiesUsesCollegeRoleAndOmitsBlankStudentId() {
+    fun webLoginCookiesOmitsBlankStudentId() {
         val cookies = CookieJarStore.webLoginCookies(
-            token = "eyJ.college.token",
-            isCollege = true,
+            token = "eyJ.school.token",
             studentPersonId = "   ",
         )
 
-        assertEquals("eyJ.college.token", cookies["aupd_token"])
-        assertEquals("2:32", cookies["aupd_current_role"])
+        assertEquals("eyJ.school.token", cookies["aupd_token"])
+        assertEquals("2:1", cookies["aupd_current_role"])
         assertFalse(cookies.containsKey("student_person_id"))
     }
 
@@ -51,7 +49,6 @@ class CookieJarStoreTest {
         CookieJarStore.mergeWebLoginCookies(
             cookies = jar,
             token = "Bearer fresh.web.token",
-            isCollege = false,
             studentPersonId = "web-student",
         )
 
@@ -68,12 +65,11 @@ class CookieJarStoreTest {
         CookieJarStore.mergeWebLoginCookies(
             cookies = jar,
             token = "fresh.web.token",
-            isCollege = true,
             studentPersonId = "web-student",
         )
 
         assertEquals("fresh.web.token", jar["aupd_token"])
-        assertEquals("2:32", jar["aupd_current_role"])
+        assertEquals("2:1", jar["aupd_current_role"])
         assertEquals("web-student", jar["student_person_id"])
         assertEquals("keep", jar["session-cookie"])
     }

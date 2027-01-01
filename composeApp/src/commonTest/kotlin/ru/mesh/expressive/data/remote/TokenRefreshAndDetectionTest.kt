@@ -114,7 +114,7 @@ class TokenRefreshAndDetectionTest {
         assertTrue(
             MeshNetworkClient.shouldAttemptTokenRefreshOnResponse(
                 statusCode = 403,
-                path = "/api/profeducation/family/mobile/v1/marks",
+                path = "/api/family/mobile/v1/marks",
                 hasAuthHeader = true,
                 hasSkipUnauthTag = false,
                 isAlreadyRetried = false,
@@ -149,14 +149,10 @@ class TokenRefreshAndDetectionTest {
     }
 
     @Test
-    fun isRedirectStateMismatchAllowsMissingStateOnlyForRegionalRedirects() {
-        assertFalse(OAuthManager.isRedirectStateMismatch(isRegionalRedirect = true, savedState = "s1", returnedState = null))
-        assertFalse(OAuthManager.isRedirectStateMismatch(isRegionalRedirect = true, savedState = "s1", returnedState = "s1"))
-        assertTrue(OAuthManager.isRedirectStateMismatch(isRegionalRedirect = true, savedState = "s1", returnedState = "s2"))
-
-        assertTrue(OAuthManager.isRedirectStateMismatch(isRegionalRedirect = false, savedState = "s1", returnedState = null))
-        assertTrue(OAuthManager.isRedirectStateMismatch(isRegionalRedirect = false, savedState = "s1", returnedState = "s2"))
-        assertFalse(OAuthManager.isRedirectStateMismatch(isRegionalRedirect = false, savedState = "s1", returnedState = "s1"))
+    fun isRedirectStateMismatchAllowsMissingStateForRegionalRedirects() {
+        assertFalse(OAuthManager.isRedirectStateMismatch(savedState = "s1", returnedState = null))
+        assertFalse(OAuthManager.isRedirectStateMismatch(savedState = "s1", returnedState = "s1"))
+        assertTrue(OAuthManager.isRedirectStateMismatch(savedState = "s1", returnedState = "s2"))
     }
 
     @Test

@@ -36,7 +36,7 @@ import platform.WebKit.WKWebView
 
 @Composable
 actual fun rememberPlatformTestWebViewController(): PlatformTestWebViewController {
-    return remember { PlatformTestWebViewController(supportsAiExtraction = false) }
+    return remember { PlatformTestWebViewController() }
 }
 
 @OptIn(ExperimentalForeignApi::class)
@@ -46,19 +46,13 @@ actual fun PlatformTestWebView(
     title: String,
     authToken: String,
     contingentGuid: String,
-    isCollege: Boolean,
     apiSchoolUrl: String,
     apiBaseUrl: String,
-    isGosuslugiProvider: Boolean,
-    epguSessionId: String,
-    epguAccessToken: String,
-    epguUserId: String,
     isDarkTheme: Boolean,
     controller: PlatformTestWebViewController,
     onProgressChanged: (Int) -> Unit,
     onLoadingChanged: (Boolean) -> Unit,
     onErrorChanged: (String?) -> Unit,
-    onAiPromptExtracted: (String) -> Unit,
     modifier: Modifier
 ) {
     val progressState = rememberUpdatedState(onProgressChanged)
@@ -79,13 +73,8 @@ actual fun PlatformTestWebView(
         url,
         authToken,
         contingentGuid,
-        isCollege,
         apiSchoolUrl,
-        apiBaseUrl,
-        isGosuslugiProvider,
-        epguSessionId,
-        epguAccessToken,
-        epguUserId
+        apiBaseUrl
     ) {
         UIKitView(
             factory = {
@@ -130,12 +119,8 @@ actual fun PlatformTestWebView(
                     val cookieSpecs = buildCookieSpecs(
                         authToken = authToken,
                         contingentGuid = contingentGuid,
-                        isCollege = isCollege,
                         apiSchoolUrl = apiSchoolUrl,
-                        apiBaseUrl = apiBaseUrl,
-                        epguSessionId = epguSessionId,
-                        epguAccessToken = epguAccessToken,
-                        epguUserId = epguUserId
+                        apiBaseUrl = apiBaseUrl
                     )
                     loadAfterCookies(webView, requestUrl, cookieSpecs)
                 }
@@ -164,16 +149,7 @@ private data class TestWebCookie(
 
 private val meshCookieRoots = listOf(
     "mos.ru",
-    "mosreg.ru",
-    "tatar.ru",
-    "admoblkaluga.ru",
-    "05edu.ru",
-    "72to.ru",
-    "yanao.ru",
-    "edu35.ru",
-    "mso51.ru",
-    "tvobr.ru",
-    "edurb.ru"
+    "05edu.ru"
 )
 
 private fun hostFor(url: String): String? =
@@ -185,23 +161,10 @@ private fun meshCookieDomain(host: String): String? =
 private fun buildCookieSpecs(
     authToken: String,
     contingentGuid: String,
-    isCollege: Boolean,
     apiSchoolUrl: String,
-    apiBaseUrl: String,
-    epguSessionId: String,
-    epguAccessToken: String,
-    epguUserId: String
+    apiBaseUrl: String
 ): List<TestWebCookie> {
     val cookies = mutableListOf<TestWebCookie>()
-    val epguSession = epguSessionId.trim()
-    val epguToken = epguAccessToken.trim()
-    val epguUser = epguUserId.trim()
-    if (epguSession.isNotBlank() || epguToken.isNotBlank() || epguUser.isNotBlank()) {
-        if (epguSession.isNotBlank()) cookies += TestWebCookie("sp_session", epguSession, ".gosuslugi.ru")
-        if (epguToken.isNotBlank()) cookies += TestWebCookie("acc_t", epguToken, ".gosuslugi.ru")
-        if (epguUser.isNotBlank()) cookies += TestWebCookie("u", epguUser, ".gosuslugi.ru")
-    }
-
     if (authToken.isNotBlank()) {
         val targets = listOf(
             apiSchoolUrl,
@@ -209,7 +172,7 @@ private fun buildCookieSpecs(
             "https://school.mos.ru",
             "https://uchebnik.mos.ru"
         ).distinct()
-        val rolePair = if (isCollege) "2:32" else "2:1"
+        val rolePair = "2:1"
         targets.mapNotNull(::hostFor).forEach { host ->
             val sharedDomain = meshCookieDomain(host)
             val clearDomains = buildList {

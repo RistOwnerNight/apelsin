@@ -28,7 +28,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import ru.mesh.expressive.data.ai.AiEndpointStore
 import ru.mesh.expressive.data.local.CdzLocalResultCache
 import ru.mesh.expressive.data.local.SessionManager
 import ru.mesh.expressive.data.remote.meshJson
@@ -110,9 +109,6 @@ class CdzSolveViewModel(
     var result by mutableStateOf<CdzSolveResult?>(null)
         private set
 
-    /** Настройки ИИ читаются экраном ЦДЗ для кнопки молнии. */
-    val aiEndpoints = AiEndpointStore(sessionManager)
-
     private var client: CdzSolveClient? = null
     private var fizikonClient: CdzFizikonClient? = null
     private var challenge = ""
@@ -127,28 +123,6 @@ class CdzSolveViewModel(
     val solvedCount: Int get() = tasks.count { isDone(it.id) }
     val hasUnsaved: Boolean get() = tasks.any { isAnswered(it.id) && it.id !in saved }
 
-    var delayedSendStatus by mutableStateOf<String?>(null)
-        private set
-    var autoSolveDurationMinutes by mutableIntStateOf(0)
-        private set
-
-    /** Заполнять ЦДЗ по молнии ИИ постепенно (по одному заданию), а не все сразу. */
-    var aiGradualInsert by mutableStateOf(false)
-        private set
-
-    /** Пауза между заданиями при постепенном заполнении. */
-    fun aiPerTaskDelaySec(taskCount: Int): Int =
-        if (autoSolveDurationMinutes > 0) {
-            ((autoSolveDurationMinutes * 60) / taskCount.coerceAtLeast(1)).coerceAtLeast(3)
-        } else {
-            15
-        }
-
-    fun updateAiGradualInsert(enabled: Boolean) {
-        aiGradualInsert = enabled
-        sessionManager.aiGradualCdzInsert = enabled
-    }
-
     var autoFinishRemainingSec by mutableLongStateOf(0L)
         private set
     var autoFinishActive by mutableStateOf(false)
@@ -157,15 +131,7 @@ class CdzSolveViewModel(
     private var prefillJob: Job? = null
 
     init {
-        autoSolveDurationMinutes = sessionManager.aiGradualCdzMinutes.coerceIn(0, 60)
-        aiGradualInsert = sessionManager.aiGradualCdzInsert
         openChallenge()
-    }
-
-    fun setAutoSolveDuration(minutes: Int) {
-        val clamped = minutes.coerceIn(0, 60)
-        autoSolveDurationMinutes = clamped
-        sessionManager.aiGradualCdzMinutes = clamped
     }
 
     fun answerOf(taskId: Long): JsonObject = draft[taskId] ?: emptyJsonObject()
@@ -434,112 +400,6 @@ class CdzSolveViewModel(
                 busy = false
             }
         }
-    }
-
-    suspend fun applyAndSaveAiScriptAnswers(
-        rawScript: String,
-        targetTasks: List<CdzTask> = tasks,
-        delayPerTaskSec: Int = 0,
-    ): CdzAiBatchSaveReport {
-        val api = client
-        val fiz = fizikonClient
-        if (api == null && fiz == null) {
-            return CdzAiBatchSaveReport(
-                savedCount = 0,
-                totalAttempted = 0,
-                warnings = emptyList(),
-                fatalError = "Клиент ЦДЗ ещё не инициализирован.",
-            )
-        }
-        if (phase != CdzPhase.Game || attemptId <= 0L || tasks.isEmpty()) {
-            return CdzAiBatchSaveReport(
-                savedCount = 0,
-                totalAttempted = 0,
-                warnings = emptyList(),
-                fatalError = "Сначала начните или откройте попытку.",
-            )
-        }
-        if (busy) {
-            return CdzAiBatchSaveReport(
-                savedCount = 0,
-                totalAttempted = 0,
-                warnings = emptyList(),
-                fatalError = "Дождитесь завершения текущего запроса.",
-            )
-        }
-
-        val parsed = parseAiScriptResponse(rawScript, targetTasks)
-        if (parsed.error != null) {
-            return CdzAiBatchSaveReport(
-                savedCount = 0,
-                totalAttempted = parsed.totalInScript,
-                warnings = parsed.warnings,
-                fatalError = parsed.error,
-            )
-        }
-
-        val warnings = parsed.warnings.toMutableList()
-        val updatedDraft = draft.toMutableMap()
-        val updatedSaved = saved.toMutableSet()
-        var savedCount = 0
-        val taskNumberById = tasks.mapIndexed { idx, task -> task.id to (idx + 1) }.toMap()
-
-        busy = true
-        try {
-            val entries = parsed.answersByTaskId.entries.toList()
-            val totalToSend = entries.size
-            entries.forEachIndexed { idx, (taskId, answerJson) ->
-                val num = taskNumberById[taskId] ?: (idx + 1)
-                if (delayPerTaskSec > 0) {
-                    val taskIndex = (taskNumberById[taskId] ?: 1) - 1
-                    if (taskIndex in tasks.indices) current = taskIndex
-                    val baseSec = if (idx == 0) (delayPerTaskSec / 2).coerceIn(4, 10) else delayPerTaskSec
-                    val jitter = (baseSec * 0.25).toInt().coerceAtLeast(1)
-                    val waitSec = (baseSec + Random.nextInt(-jitter, jitter + 1)).coerceAtLeast(3)
-                    for (rem in waitSec downTo 1) {
-                        delayedSendStatus = "Задание $num из ${tasks.size} · отправка через ${rem}с"
-                        delay(1000L)
-                    }
-                    delayedSendStatus = "Сохранение ${idx + 1} из $totalToSend..."
-                }
-                updatedDraft[taskId] = answerJson
-                if (delayPerTaskSec > 0) {
-                    draft = LinkedHashMap(updatedDraft)
-                    persistDraft()
-                }
-                try {
-                    when {
-                        fiz != null -> fiz.sendAnswer(taskId, answerJson)
-                        api != null -> api.sendAnswer(taskId, attemptId, answerJson)
-                        else -> throw CdzSolveException("Клиент ЦДЗ ещё не инициализирован.")
-                    }
-                    updatedSaved += taskId
-                    savedCount++
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (failure: Exception) {
-                    updatedSaved -= taskId
-                    warnings += "Задание $num: не удалось сохранить (${failure.message ?: "ошибка сети"})"
-                }
-                if (delayPerTaskSec > 0) {
-                    draft = LinkedHashMap(updatedDraft)
-                    saved = updatedSaved.toSet()
-                    persistDraft()
-                }
-            }
-            draft = updatedDraft
-            saved = updatedSaved
-            persistDraft()
-        } finally {
-            delayedSendStatus = null
-            busy = false
-        }
-
-        return CdzAiBatchSaveReport(
-            savedCount = savedCount,
-            totalAttempted = parsed.answersByTaskId.size,
-            warnings = warnings,
-        )
     }
 
     fun startAutoFinishIn(hours: Int, minutes: Int, seconds: Int) {
@@ -931,10 +791,3 @@ class CdzSolveViewModel(
     companion object {
     }
 }
-
-data class CdzAiBatchSaveReport(
-    val savedCount: Int,
-    val totalAttempted: Int,
-    val warnings: List<String>,
-    val fatalError: String? = null,
-)

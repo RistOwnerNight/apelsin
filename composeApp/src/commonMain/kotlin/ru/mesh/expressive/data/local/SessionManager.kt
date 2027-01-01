@@ -7,80 +7,31 @@ import ru.mesh.expressive.data.model.AttendanceSummary
 import ru.mesh.expressive.data.model.ChildProfileSummary
 import ru.mesh.expressive.data.model.ClassmateItem
 import ru.mesh.expressive.data.model.CorePeriodItemDTO
-import ru.mesh.expressive.data.model.CustomClubItem
 import ru.mesh.expressive.data.model.EgeOgeExamDTO
 import ru.mesh.expressive.data.model.FeedEventItem
-import ru.mesh.expressive.data.model.GamificationProfile
 import ru.mesh.expressive.data.model.GovExamItem
 import ru.mesh.expressive.data.model.HomeworkItem
 import ru.mesh.expressive.data.model.LessonScheduleItem
-import ru.mesh.expressive.data.model.MealsBalance
 import ru.mesh.expressive.data.model.PeriodScheduleItemDTO
 import ru.mesh.expressive.data.model.PortfolioAchievementItem
 import ru.mesh.expressive.data.model.PortfolioDiagnosticItem
-import ru.mesh.expressive.data.model.ProfileRewardItem
 import ru.mesh.expressive.data.model.RatingInfo
-import ru.mesh.expressive.data.model.RewardItem
 import ru.mesh.expressive.data.model.SoftSkillsPeriodsCache
-import ru.mesh.expressive.data.model.StarLeaderItem
 import ru.mesh.expressive.data.model.StudentProfile
 import ru.mesh.expressive.data.model.SubjectSummary
-import ru.mesh.expressive.data.model.WorkItem
-import ru.mesh.expressive.data.remote.AttestationResponseDTO
 import ru.mesh.expressive.data.remote.RegionConfig
 import ru.mesh.expressive.data.remote.RegionRegistry
-import ru.mesh.expressive.data.remote.StudentCardDTO
-import ru.mesh.expressive.data.remote.StudentCardQrDTO
 import ru.mesh.expressive.data.remote.meshJson
 import ru.mesh.expressive.util.RegionDiagnosticsLog
 
 class SessionManager(
     private val settings: Settings = Settings()
 ) {
-    init {
-        RegionRegistry.setActiveRegion(selectedRegionId, customRegionUrl)
-        RegionRegistry.setCollegeRoleId(collegeRoleId)
-        if (settings.getStringOrNull("epgu_refresh_state") == null &&
-            !settings.getStringOrNull("epgu_session_id").isNullOrBlank()
-        ) {
-            settings.getStringOrNull("oauth_state")
-                ?.takeIf { it.isNotBlank() }
-                ?.let { settings.putString("epgu_refresh_state", it) }
-        }
-    }
-
-    var selectedRegionId: Int
-        get() = settings.getInt("selected_region_id", RegionRegistry.REGION_MOSCOW)
-        set(value) {
-            settings.putInt("selected_region_id", value)
-            RegionRegistry.setActiveRegion(value, customRegionUrl)
-        }
+    fun getActiveRegion(): RegionConfig = RegionRegistry.DAGESTAN
 
     var bypassVpnForNetwork: Boolean
         get() = settings.getBoolean("bypass_vpn_for_network", false)
         set(value) = settings.putBoolean("bypass_vpn_for_network", value)
-
-    /** Постепенно вставлять ответы ИИ в ЦДЗ (по кнопке-молнии), а не все сразу. */
-    var aiGradualCdzInsert: Boolean
-        get() = settings.getBoolean("ai_gradual_cdz_insert", false)
-        set(value) = settings.putBoolean("ai_gradual_cdz_insert", value)
-
-    /** Время (мин) постепенного заполнения ЦДЗ; 0 = авто (~15с на задание). */
-    var aiGradualCdzMinutes: Int
-        get() = settings.getInt("ai_gradual_cdz_minutes", 0).coerceIn(0, 60)
-        set(value) = settings.putInt("ai_gradual_cdz_minutes", value.coerceIn(0, 60))
-
-    var customRegionUrl: String?
-        get() = settings.getStringOrNull("custom_region_url")
-        set(value) {
-            if (value == null) settings.remove("custom_region_url")
-            else settings.putString("custom_region_url", value)
-            RegionRegistry.setActiveRegion(selectedRegionId, value)
-        }
-
-    fun getActiveRegion(): RegionConfig {
-        return RegionRegistry.setActiveRegion(selectedRegionId, customRegionUrl)
-    }
 
     var authToken: String?
         get() = settings.getStringOrNull("auth_token")
@@ -116,70 +67,6 @@ class SessionManager(
         return cookieSessionLogin
     }
 
-    var mosIdSession: String?
-        get() = settings.getStringOrNull("mos_id_session")
-        set(value) {
-            if (value.isNullOrBlank()) settings.remove("mos_id_session")
-            else settings.putString("mos_id_session", value)
-        }
-
-    var oauthClientId: String?
-        get() = settings.getStringOrNull("oauth_client_id")
-        set(value) {
-            if (value == null) settings.remove("oauth_client_id")
-            else settings.putString("oauth_client_id", value)
-        }
-
-    var oauthClientSecret: String?
-        get() = settings.getStringOrNull("oauth_client_secret")
-        set(value) {
-            if (value == null) settings.remove("oauth_client_secret")
-            else settings.putString("oauth_client_secret", value)
-        }
-
-    var oauthClientIdPo: String?
-        get() = settings.getStringOrNull("oauth_client_id_po")
-        set(value) {
-            if (value == null) settings.remove("oauth_client_id_po")
-            else settings.putString("oauth_client_id_po", value)
-        }
-
-    var oauthClientSecretPo: String?
-        get() = settings.getStringOrNull("oauth_client_secret_po")
-        set(value) {
-            if (value == null) settings.remove("oauth_client_secret_po")
-            else settings.putString("oauth_client_secret_po", value)
-        }
-
-    var oauthClientRegisteredAt: Long
-        get() = settings.getLong("oauth_client_registered_at", 0L)
-        set(value) = settings.putLong("oauth_client_registered_at", value)
-
-    var oauthClientRegisteredAtPo: Long
-        get() = settings.getLong("oauth_client_registered_at_po", 0L)
-        set(value) = settings.putLong("oauth_client_registered_at_po", value)
-
-    var oauthClientDeviceType: String?
-        get() = settings.getStringOrNull("oauth_client_device_type")
-        set(value) {
-            if (value == null) settings.remove("oauth_client_device_type")
-            else settings.putString("oauth_client_device_type", value)
-        }
-
-    var oauthClientDeviceTypePo: String?
-        get() = settings.getStringOrNull("oauth_client_device_type_po")
-        set(value) {
-            if (value == null) settings.remove("oauth_client_device_type_po")
-            else settings.putString("oauth_client_device_type_po", value)
-        }
-
-    var oauthCodeVerifier: String?
-        get() = settings.getStringOrNull("oauth_code_verifier")
-        set(value) {
-            if (value == null) settings.remove("oauth_code_verifier")
-            else settings.putString("oauth_code_verifier", value)
-        }
-
     var oauthState: String?
         get() = settings.getStringOrNull("oauth_state")
         set(value) {
@@ -191,114 +78,12 @@ class SessionManager(
         get() = settings.getLong("oauth_attempt_generation", 0L)
         set(value) = settings.putLong("oauth_attempt_generation", value)
 
-    var mosAccessToken: String?
-        get() = settings.getStringOrNull("mos_access_token")
-        set(value) {
-            if (value == null) settings.remove("mos_access_token")
-            else settings.putString("mos_access_token", value)
-        }
-
-    var mosRefreshToken: String?
-        get() = settings.getStringOrNull("mos_refresh_token")
-        set(value) {
-            if (value == null) settings.remove("mos_refresh_token")
-            else settings.putString("mos_refresh_token", value)
-        }
-
     var meshRefreshToken: String?
         get() = settings.getStringOrNull("mesh_refresh_token")
         set(value) {
             if (value == null) settings.remove("mesh_refresh_token")
             else settings.putString("mesh_refresh_token", value)
         }
-
-    var epguUserId: String?
-        get() = settings.getStringOrNull("epgu_user_id")
-        set(value) {
-            if (value == null) settings.remove("epgu_user_id")
-            else settings.putString("epgu_user_id", value)
-        }
-
-    var epguSessionId: String?
-        get() = settings.getStringOrNull("epgu_session_id")
-        set(value) {
-            if (value == null) settings.remove("epgu_session_id")
-            else settings.putString("epgu_session_id", value)
-        }
-
-    var epguAccessToken: String?
-        get() = settings.getStringOrNull("epgu_access_token")
-        set(value) {
-            if (value == null) settings.remove("epgu_access_token")
-            else settings.putString("epgu_access_token", value)
-        }
-
-    var epguRefreshToken: String?
-        get() = settings.getStringOrNull("epgu_refresh_token")
-        set(value) {
-            if (value == null) settings.remove("epgu_refresh_token")
-            else settings.putString("epgu_refresh_token", value)
-        }
-
-    var epguEntToken: String?
-        get() = settings.getStringOrNull("epgu_ent_token")
-        set(value) {
-            if (value == null) settings.remove("epgu_ent_token")
-            else settings.putString("epgu_ent_token", value)
-        }
-
-    var epguDeviceId: String?
-        get() = settings.getStringOrNull("epgu_device_id")
-        set(value) {
-            if (value == null) settings.remove("epgu_device_id")
-            else settings.putString("epgu_device_id", value)
-        }
-
-    var epguStudentId: String?
-        get() = settings.getStringOrNull("epgu_student_id")
-        set(value) {
-            if (value == null) settings.remove("epgu_student_id")
-            else settings.putString("epgu_student_id", value)
-        }
-
-    var epguRefreshState: String?
-        get() = settings.getStringOrNull("epgu_refresh_state")
-        set(value) {
-            if (value == null) settings.remove("epgu_refresh_state")
-            else settings.putString("epgu_refresh_state", value)
-        }
-
-    var epguTimeMarker: String?
-        get() = settings.getStringOrNull("epgu_time_marker")
-        set(value) {
-            if (value == null) settings.remove("epgu_time_marker")
-            else settings.putString("epgu_time_marker", value)
-        }
-
-    var epguClientSecret: String?
-        get() = settings.getStringOrNull("epgu_client_secret")
-        set(value) {
-            if (value == null) settings.remove("epgu_client_secret")
-            else settings.putString("epgu_client_secret", value)
-        }
-
-    var epguRole: String?
-        get() = settings.getStringOrNull("epgu_role")
-        set(value) {
-            if (value == null) settings.remove("epgu_role")
-            else settings.putString("epgu_role", value)
-        }
-
-    var epguMdmId: String?
-        get() = settings.getStringOrNull("epgu_mdm_id")
-        set(value) {
-            if (value == null) settings.remove("epgu_mdm_id")
-            else settings.putString("epgu_mdm_id", value)
-        }
-
-    var epguIsCollege: Boolean
-        get() = settings.getBoolean("epgu_is_college", false)
-        set(value) = settings.putBoolean("epgu_is_college", value)
 
     var personId: Long
         get() = settings.getLong("person_id", 0L)
@@ -319,18 +104,6 @@ class SessionManager(
     var classUnitId: Long
         get() = settings.getLong("class_unit_id", 0L)
         set(value) = settings.putLong("class_unit_id", value)
-
-    var collegeRoleId: String
-        get() = settings.getString("college_role_id", "32")
-        set(value) {
-            val normalized = if (value == "2" || value == "1") value else "32"
-            settings.putString("college_role_id", normalized)
-            RegionRegistry.setCollegeRoleId(normalized)
-        }
-
-    var oauthClientScopeIsCollege: Boolean
-        get() = settings.getBoolean("oauth_client_is_college", getActiveRegion().isCollege)
-        set(value) = settings.putBoolean("oauth_client_is_college", value)
 
     var selectedChildId: String?
         get() = settings.getStringOrNull("selected_child_id")
@@ -353,28 +126,13 @@ class SessionManager(
         settings.remove("student_id")
         settings.remove("class_uid")
         settings.remove("class_unit_id")
-        settings.remove("college_role_id")
-        settings.remove("mos_id_session")
         settings.remove("selected_child_id")
         settings.remove("is_parent_account")
         settings.remove("cached_children_list")
-        settings.remove("epgu_student_id")
-        settings.remove("epgu_mdm_id")
-        settings.remove("epgu_role")
-        settings.remove("epgu_is_college")
-        RegionRegistry.setCollegeRoleId("32")
     }
 
     val isLoggedIn: Boolean
-        get() = if (getActiveRegion().isGosuslugiProvider) {
-            !epguSessionId.isNullOrBlank() && !epguAccessToken.isNullOrBlank()
-        } else {
-            !authToken.isNullOrBlank()
-        }
-
-    var infiniteStarsOverride: Boolean
-        get() = settings.getBoolean("infinite_stars_override", false)
-        set(value) = settings.putBoolean("infinite_stars_override", value)
+        get() = !authToken.isNullOrBlank()
 
     var isMonetEnabled: Boolean
         get() = settings.getBoolean("is_monet_enabled", true)
@@ -391,10 +149,6 @@ class SessionManager(
     var showWeightedGpa: Boolean
         get() = settings.getBoolean("show_weighted_gpa", true)
         set(value) = settings.putBoolean("show_weighted_gpa", value)
-
-    var hideCompletedQuests: Boolean
-        get() = settings.getBoolean("hide_completed_quests", false)
-        set(value) = settings.putBoolean("hide_completed_quests", value)
 
     var enableSpringPhysics: Boolean
         get() = settings.getBoolean("enable_spring_physics", true)
@@ -447,10 +201,6 @@ class SessionManager(
     var autoRefreshIntervalMinutes: Int
         get() = settings.getInt("auto_refresh_interval_minutes", 5)
         set(value) = settings.putInt("auto_refresh_interval_minutes", value)
-
-    var isOnboardingCompleted: Boolean
-        get() = settings.getBoolean("is_onboarding_completed", false)
-        set(value) = settings.putBoolean("is_onboarding_completed", value)
 
     var isAutoUpdatesAndCounterEnabled: Boolean
         get() = settings.getBoolean("is_auto_updates_counter_enabled", true)
@@ -589,14 +339,6 @@ class SessionManager(
         get() = settings.getBoolean("show_schedule_replacement", true)
         set(value) = settings.putBoolean("show_schedule_replacement", value)
 
-    var showCollegeIcons: Boolean
-        get() = settings.getBoolean("show_college_icons", true)
-        set(value) = settings.putBoolean("show_college_icons", value)
-
-    var mergeCollegePairs: Boolean
-        get() = settings.getBoolean("merge_college_pairs", true)
-        set(value) = settings.putBoolean("merge_college_pairs", value)
-
     var showScheduleTeacher: Boolean
         get() = settings.getBoolean("show_schedule_teacher", true)
         set(value) = settings.putBoolean("show_schedule_teacher", value)
@@ -694,7 +436,7 @@ class SessionManager(
     var drawerVisibleTabs: String
         get() = settings.getString(
             "drawer_visible_tabs",
-            "MEALS,MOSKVENOK,ATTENDANCE,CLASSMATES,CIRCLES,SOFT_SKILLS,WORKBOOK,PORTFOLIO,GIFTS,RATING,SETTINGS"
+            "ATTENDANCE,CLASSMATES,SOFT_SKILLS,PORTFOLIO,RATING,SETTINGS"
         )
         set(value) = settings.putString("drawer_visible_tabs", value)
 
@@ -705,22 +447,6 @@ class SessionManager(
     var migratedSoftSkillsDrawerV1: Boolean
         get() = settings.getBoolean("migrated_soft_skills_drawer_v1", false)
         set(value) = settings.putBoolean("migrated_soft_skills_drawer_v1", value)
-
-    var migratedCollegeDrawerV1: Boolean
-        get() = settings.getBoolean("migrated_college_drawer_v1", false)
-        set(value) = settings.putBoolean("migrated_college_drawer_v1", value)
-
-    var migratedCirclesDrawerV1: Boolean
-        get() = settings.getBoolean("migrated_circles_drawer_v1", false)
-        set(value) = settings.putBoolean("migrated_circles_drawer_v1", value)
-
-    var migratedMoskvenokDrawerV1: Boolean
-        get() = settings.getBoolean("migrated_moskvenok_drawer_v1", false)
-        set(value) = settings.putBoolean("migrated_moskvenok_drawer_v1", value)
-
-    var migratedWorkbookDrawerV1: Boolean
-        get() = settings.getBoolean("migrated_workbook_drawer_v1", false)
-        set(value) = settings.putBoolean("migrated_workbook_drawer_v1", value)
 
     var studyPeriodMode: String
         get() = settings.getString("study_period_mode", "AUTO")
@@ -807,33 +533,9 @@ class SessionManager(
         get() = getJson("cached_subject_summaries")
         set(value) = saveJson("cached_subject_summaries", value)
 
-    var cachedGamificationProfile: GamificationProfile?
-        get() = getJson("cached_gamification_profile")
-        set(value) = saveJson("cached_gamification_profile", value)
-
-    var cachedStarLeaders: List<StarLeaderItem>?
-        get() = getJson("cached_star_leaders")
-        set(value) = saveJson("cached_star_leaders", value)
-
     var cachedClassmates: List<ClassmateItem>?
         get() = getJson("cached_classmates")
         set(value) = saveJson("cached_classmates", value)
-
-    var cachedWorks: List<WorkItem>?
-        get() = getJson("cached_works")
-        set(value) = saveJson("cached_works", value)
-
-    var cachedRewards: List<RewardItem>?
-        get() = getJson("cached_rewards")
-        set(value) = saveJson("cached_rewards", value)
-
-    var cachedProfileRewards: List<ProfileRewardItem>?
-        get() = getJson("cached_profile_rewards")
-        set(value) = saveJson("cached_profile_rewards", value)
-
-    var cachedMealsBalance: MealsBalance?
-        get() = getJson("cached_meals_balance")
-        set(value) = saveJson("cached_meals_balance", value)
 
     var cachedRatingInfo: RatingInfo?
         get() = getJson("cached_rating_info")
@@ -874,18 +576,6 @@ class SessionManager(
     var cachedEgeOgeExams: List<EgeOgeExamDTO>?
         get() = getJson("cached_ege_oge_exams")
         set(value) = saveJson("cached_ege_oge_exams", value)
-
-    var cachedCollegeStudentCard: StudentCardDTO?
-        get() = getJson("cached_college_student_card")
-        set(value) = saveJson("cached_college_student_card", value)
-
-    var cachedCollegeStudentCardQr: StudentCardQrDTO?
-        get() = getJson("cached_college_student_card_qr")
-        set(value) = saveJson("cached_college_student_card_qr", value)
-
-    var cachedCollegeAttestations: Map<String, AttestationResponseDTO>?
-        get() = getJson("cached_college_attestations")
-        set(value) = saveJson("cached_college_attestations", value)
 
     var cachedEventsFeed: List<FeedEventItem>?
         get() = getJson("cached_events_feed")
@@ -993,17 +683,6 @@ class SessionManager(
             settings.putString("events_feed_seen_ids_ordered", trimmed.joinToString("\n"))
         }
 
-    var customClubs: List<CustomClubItem>
-        get() = getJson("custom_clubs_json") ?: emptyList()
-        set(value) = saveJson("custom_clubs_json", value)
-
-    var aiEndpointsJson: String?
-        get() = settings.getStringOrNull("ai_endpoints_json")
-        set(value) {
-            if (value.isNullOrBlank()) settings.remove("ai_endpoints_json")
-            else settings.putString("ai_endpoints_json", value)
-        }
-
     fun getCdzRaw(key: String): String? = settings.getStringOrNull(key)
 
     fun putCdzRaw(key: String, value: String) {
@@ -1013,14 +692,9 @@ class SessionManager(
     fun logout() {
         listOf(
             "auth_token", "auth_cookies", "cookie_session_login", "profile_id", "person_id", "student_id", "class_uid",
-            "class_unit_id", "college_role_id", "mos_access_token", "mos_refresh_token",
-            "mesh_refresh_token", "mos_id_session", "oauth_client_is_college", "oauth_code_verifier",
-            "oauth_state", "epgu_user_id", "epgu_session_id", "epgu_access_token",
-            "epgu_refresh_token", "epgu_ent_token", "epgu_device_id", "epgu_student_id",
-            "epgu_time_marker", "epgu_refresh_state", "epgu_client_secret", "epgu_role", "epgu_mdm_id",
-            "epgu_is_college", "selected_child_id", "is_parent_account", "cached_children_list"
+            "class_unit_id", "mesh_refresh_token", "oauth_state",
+            "selected_child_id", "is_parent_account", "cached_children_list"
         ).forEach { settings.remove(it) }
-        RegionRegistry.setCollegeRoleId("32")
         clearCache()
     }
 
@@ -1028,14 +702,13 @@ class SessionManager(
         listOf(
             "cached_profile", "cached_schedule_today", "cached_schedule_tomorrow",
             "cached_week_schedule", "cached_homework_list", "cached_subject_summaries",
-            "cached_gamification_profile", "cached_star_leaders", "cached_classmates",
-            "cached_works", "cached_rewards", "cached_profile_rewards",
-            "cached_meals_balance", "cached_rating_info", "cached_academic_ranks",
+            "cached_classmates",
+            "cached_rating_info", "cached_academic_ranks",
             "cached_attendance", "cached_periods_schedules", "cached_core_periods",
             "cached_portfolio_achievements", "cached_portfolio_diagnostics",
-            "cached_gov_exams", "cached_ege_oge_exams", "cached_college_student_card",
-            "cached_college_student_card_qr", "cached_events_feed", "events_feed_seen_ids_ordered",
-            "cached_college_attestations", "marks_notify_seen_ids", "marks_notify_seen_ids_ordered",
+            "cached_gov_exams", "cached_ege_oge_exams",
+            "cached_events_feed", "events_feed_seen_ids_ordered",
+            "marks_notify_seen_ids", "marks_notify_seen_ids_ordered",
             "marks_notify_baseline_init", "marks_notify_last_expiring_date",
             "marks_notify_last_birthday_date", "has_server_rounding_limits",
             "server_rounding_limit_3", "server_rounding_limit_4", "server_rounding_limit_5"

@@ -41,14 +41,10 @@ class CookieRefreshTest {
     }
 
     @Test
-    fun cookieHeaderUsesCollegeSubsystemAndRoleDefaults() {
-        val schoolHeader = CookieRefresh.cookieHeader(mapOf("Ltpatoken2" to "ltpa"), isCollege = false)
+    fun cookieHeaderUsesSchoolSubsystemAndRoleDefaults() {
+        val schoolHeader = CookieRefresh.cookieHeader(mapOf("Ltpatoken2" to "ltpa"))
         assertTrue(schoolHeader.contains("subsystem_id=2"))
         assertTrue(schoolHeader.contains("aupd_current_role=2:2"))
-
-        val collegeHeader = CookieRefresh.cookieHeader(mapOf("Ltpatoken2" to "ltpa"), isCollege = true)
-        assertTrue(collegeHeader.contains("subsystem_id=59"))
-        assertTrue(collegeHeader.contains("aupd_current_role=59:32"))
     }
 
     @Test

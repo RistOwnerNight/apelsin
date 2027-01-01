@@ -5,23 +5,11 @@ import androidx.compose.runtime.Stable
 import androidx.compose.ui.Modifier
 
 @Stable
-class PlatformTestWebViewController(
-    val supportsAiExtraction: Boolean = false
-) {
+class PlatformTestWebViewController {
     internal var onReload: (() -> Unit)? = null
-    internal var onExtractAiTasks: (() -> Unit)? = null
-    internal var onExtractAiTasksForSolve: (() -> Unit)? = null
 
     fun reload() {
         onReload?.invoke()
-    }
-
-    fun extractAiTasks() {
-        onExtractAiTasks?.invoke()
-    }
-
-    fun extractAiTasksForSolve() {
-        onExtractAiTasksForSolve?.invoke()
     }
 }
 
@@ -34,18 +22,12 @@ expect fun PlatformTestWebView(
     title: String,
     authToken: String,
     contingentGuid: String,
-    isCollege: Boolean,
     apiSchoolUrl: String,
     apiBaseUrl: String,
-    isGosuslugiProvider: Boolean = false,
-    epguSessionId: String = "",
-    epguAccessToken: String = "",
-    epguUserId: String = "",
     isDarkTheme: Boolean = false,
     controller: PlatformTestWebViewController,
     onProgressChanged: (Int) -> Unit,
     onLoadingChanged: (Boolean) -> Unit,
     onErrorChanged: (String?) -> Unit,
-    onAiPromptExtracted: (String) -> Unit = {},
     modifier: Modifier = Modifier
 )

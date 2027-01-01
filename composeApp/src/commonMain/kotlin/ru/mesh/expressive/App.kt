@@ -218,24 +218,12 @@ fun MeshMainApp(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val isGiftSendActive by viewModel.isGiftSendActive.collectAsState()
-    val isYearWrappedActive by viewModel.isYearWrappedActive.collectAsState()
-    val yearWrappedUiState by viewModel.yearWrappedUiState.collectAsState()
-    val yearWrappedAnchorRef = remember { arrayOfNulls<Rect>(1) }
-    var yearWrappedAnchorRect by remember { mutableStateOf<Rect?>(null) }
-    LaunchedEffect(isYearWrappedActive) {
-        if (isYearWrappedActive) {
-            yearWrappedAnchorRect = yearWrappedAnchorRef[0]
-        }
-    }
     val calculatorSubject by viewModel.calculatorSubject.collectAsState()
     val isCalculatorActive = calculatorSubject != null
-    val hasModalScreen = isCalculatorActive || isGiftSendActive || isYearWrappedActive
-    val showOnboardingGuide by viewModel.showOnboardingGuide.collectAsState()
+    val hasModalScreen = isCalculatorActive
     val isTokenRefreshing by viewModel.isTokenRefreshing.collectAsState()
     val isTokenRefreshOverlayDismissed by viewModel.isTokenRefreshOverlayDismissed.collectAsState()
     val showReAuthDialog by viewModel.showReAuthDialog.collectAsState()
-    val isAutoUpdatesAndCounterEnabled by viewModel.isAutoUpdatesAndCounterEnabled.collectAsState()
     val availableUpdate by viewModel.availableUpdate.collectAsState()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val coroutineScope = rememberCoroutineScope()
@@ -265,9 +253,7 @@ fun MeshMainApp(
     var showDockMenuContextMenu by remember { mutableStateOf(false) }
     var showDockTabsDialog by remember { mutableStateOf(false) }
     var showDrawerVisibilityDialog by remember { mutableStateOf(false) }
-    val isCollegeRegion by viewModel.isCollegeRegion.collectAsState()
     val isDashboardEditMode by viewModel.isDashboardEditMode.collectAsState()
-    val isGosuslugiProvider = ru.mesh.expressive.data.remote.RegionRegistry.currentRegion.isGosuslugiProvider
     var isSearchOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var searchFocusRequestCounter by remember { mutableIntStateOf(0) }
@@ -276,9 +262,6 @@ fun MeshMainApp(
     val isGlobalRefreshing by viewModel.isRefreshing.collectAsState()
     val isEventsFeedLoading by viewModel.isEventsFeedLoading.collectAsState()
     val softSkillsState by viewModel.softSkillsState.collectAsState()
-    val workbookState by viewModel.workbookState.collectAsState()
-    val moskvenokState by viewModel.moskvenokState.collectAsState()
-    val isCollegeCardLoading by viewModel.isCollegeStudentCardLoading.collectAsState()
     val isOffline by viewModel.isOffline.collectAsState()
     val wallpaperPath by viewModel.wallpaperPath.collectAsState()
     val visualStyle by viewModel.visualStyle.collectAsState()
@@ -287,29 +270,16 @@ fun MeshMainApp(
     val effectiveRefreshing = isGlobalRefreshing || when (currentTab) {
         MainTab.EVENTS_FEED -> isEventsFeedLoading
         MainTab.SOFT_SKILLS -> softSkillsState.isLoading
-        MainTab.WORKBOOK -> workbookState.isLoading
-        MainTab.MOSKVENOK -> moskvenokState.isLoading || moskvenokState.isRefreshingQr
-        MainTab.STUDENT_CARD -> isCollegeCardLoading
         else -> false
     }
 
     fun refreshCurrentScreen() {
         when (currentTab) {
             MainTab.EVENTS_FEED -> viewModel.refreshEventsFeed()
-            MainTab.MOSKVENOK -> viewModel.loadMoskvenok(forceRefresh = true)
-            MainTab.MEALS -> {
-                viewModel.refreshMealsMenu()
-                viewModel.refreshData()
-            }
-            MainTab.STUDENT_CARD -> {
-                viewModel.loadCollegeStudentCard(forceRefresh = true)
-                viewModel.refreshCollegeStudentCardQr()
-            }
             MainTab.SOFT_SKILLS -> viewModel.loadSoftSkills(
                 academicYearId = softSkillsState.selectedAcademicYearId,
                 periodId = softSkillsState.selectedPeriodId
             )
-            MainTab.WORKBOOK -> viewModel.loadWorkbookOverview(forceRefresh = true)
             MainTab.PORTFOLIO, MainTab.EXAMS -> {
                 coroutineScope.launch { viewModel.refreshPortfolioSuspend() }
             }
@@ -341,14 +311,12 @@ fun MeshMainApp(
     }
 
     PlatformBackHandler(
-        enabled = !isSearchOpen && !(isDesktop && searchQuery.isNotEmpty()) && !isDashboardEditMode && (drawerState.isOpen || topMenuState.isOpen || isGiftSendActive || isCalculatorActive || isYearWrappedActive || canNavigateBack)
+        enabled = !isSearchOpen && !(isDesktop && searchQuery.isNotEmpty()) && !isDashboardEditMode && (drawerState.isOpen || topMenuState.isOpen || isCalculatorActive || canNavigateBack)
     ) {
         when {
             drawerState.isOpen -> coroutineScope.launch { drawerState.close() }
             topMenuState.isOpen -> coroutineScope.launch { topMenuState.close() }
-            isYearWrappedActive -> viewModel.closeYearWrapped()
             isCalculatorActive -> viewModel.closeMarkCalculator()
-            isGiftSendActive -> viewModel.closeGiftSend()
             else -> viewModel.navigateBack()
         }
     }
@@ -383,29 +351,16 @@ fun MeshMainApp(
 
     val schoolServices = remember {
         listOf(
-            DrawerEntry(MainTab.MEALS, "Питание «Москвёнок»", Icons.Rounded.Restaurant),
-            DrawerEntry(MainTab.MOSKVENOK, "Карта «Москвёнок»", Icons.Rounded.Badge),
             DrawerEntry(MainTab.ATTENDANCE, "Посещаемость и ЕМИАС", Icons.Rounded.CheckCircle),
             DrawerEntry(MainTab.CLASSMATES, "Мой класс", Icons.Rounded.Groups),
-            DrawerEntry(MainTab.CIRCLES, "Кружки и секции", Icons.Rounded.Explore),
             DrawerEntry(MainTab.SOFT_SKILLS, "Учебные навыки", Icons.Rounded.Psychology),
-            DrawerEntry(MainTab.WORKBOOK, "Электронная тетрадь", Icons.Rounded.AutoStories),
             DrawerEntry(MainTab.EVENTS_FEED, "Лента событий", Icons.Rounded.Notifications)
-        )
-    }
-
-    val collegeServices = remember {
-        listOf(
-            DrawerEntry(MainTab.STUDENT_CARD, "Студенческий билет", Icons.Rounded.Badge),
-            DrawerEntry(MainTab.GRADEBOOK, "Зачетная книжка", Icons.Rounded.MenuBook)
         )
     }
 
     val achievementServices = remember {
         listOf(
             DrawerEntry(MainTab.PORTFOLIO, "Портфолио и Экзамены", Icons.Rounded.MilitaryTech),
-            DrawerEntry(MainTab.GIFTS, "Подарки и Звёзды", Icons.Rounded.CardGiftcard),
-            DrawerEntry(MainTab.TOURNAMENTS, "Турниры на звёзды", Icons.Rounded.EmojiEvents),
             DrawerEntry(MainTab.RATING, "Рейтинг успеваемости", Icons.Rounded.EmojiEvents)
         )
     }
@@ -413,19 +368,16 @@ fun MeshMainApp(
     val systemServices = remember(viewModel.isLoggedIn) {
         listOf(
             DrawerEntry(MainTab.SETTINGS, "Настройки", Icons.Rounded.Settings),
-            DrawerEntry(MainTab.AUTH, if (viewModel.isLoggedIn) "Сменить аккаунт" else "Вход mos.ru", Icons.Rounded.AccountCircle)
+            DrawerEntry(MainTab.AUTH, if (viewModel.isLoggedIn) "Сменить аккаунт" else "Вход", Icons.Rounded.AccountCircle)
         )
     }
 
-    val filteredCollegeServices = remember(collegeServices, drawerVisibleTabs, isCollegeRegion) {
-        if (isCollegeRegion) collegeServices.filter { it.tab in drawerVisibleTabs } else emptyList()
-    }
-    val filteredSchoolServices = remember(schoolServices, drawerVisibleTabs, isGosuslugiProvider, eventsFeedPlacement) {
+    val filteredSchoolServices = remember(schoolServices, drawerVisibleTabs, eventsFeedPlacement) {
         schoolServices.filter { entry ->
             if (entry.tab == MainTab.EVENTS_FEED) {
-                eventsFeedPlacement == "DRAWER" && !isGosuslugiProvider
+                eventsFeedPlacement == "DRAWER"
             } else {
-                entry.tab in drawerVisibleTabs && !((entry.tab == MainTab.SOFT_SKILLS || entry.tab == MainTab.CIRCLES || entry.tab == MainTab.WORKBOOK) && isGosuslugiProvider)
+                entry.tab in drawerVisibleTabs
             }
         }
     }
@@ -436,8 +388,8 @@ fun MeshMainApp(
         systemServices.filter { it.tab == MainTab.AUTH || it.tab == MainTab.SETTINGS || it.tab in drawerVisibleTabs }
     }
 
-    val allScrubEntries = remember(filteredCollegeServices, filteredSchoolServices, filteredAchievementServices, filteredSystemServices) {
-        filteredCollegeServices + filteredSchoolServices + filteredAchievementServices + filteredSystemServices
+    val allScrubEntries = remember(filteredSchoolServices, filteredAchievementServices, filteredSystemServices) {
+        filteredSchoolServices + filteredAchievementServices + filteredSystemServices
     }
 
     var isScrubbing by remember { mutableStateOf(false) }
@@ -450,10 +402,6 @@ fun MeshMainApp(
         val closestTab = itemYMap.minByOrNull { abs(it.value - y) }?.key ?: return null
         return allScrubEntries.find { it.tab == closestTab }
     }
-
-    var menuTargetRect by remember { mutableStateOf<Rect?>(null) }
-    var profileTargetRect by remember { mutableStateOf<Rect?>(null) }
-    var dockTargetRect by remember { mutableStateOf<Rect?>(null) }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -618,11 +566,7 @@ fun MeshMainApp(
                                 Spacer(modifier = Modifier.width(14.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     val display = ProfileNameFormatter.resolve(profile)
-                                    val regionLabel = if (ru.mesh.expressive.data.remote.RegionRegistry.currentRegion.isMoscowRegion) {
-                                        "МЭШ"
-                                    } else {
-                                        ru.mesh.expressive.data.remote.RegionRegistry.currentRegion.shortName
-                                    }
+                                    val regionLabel = ru.mesh.expressive.data.remote.RegionRegistry.DAGESTAN.shortName
                                     Text(
                                         text = display.name,
                                         style = MaterialTheme.typography.titleMedium,
@@ -653,34 +597,6 @@ fun MeshMainApp(
                         }
 
                         Spacer(modifier = Modifier.height(8.dp))
-
-                        if (filteredCollegeServices.isNotEmpty()) {
-                            Text(
-                                text = "Колледж",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 28.dp, top = 12.dp, bottom = 6.dp)
-                            )
-                            filteredCollegeServices.forEach { entry ->
-                                DrawerMenuItem(
-                                    icon = entry.icon,
-                                    label = entry.label,
-                                    isSelected = currentTab == entry.tab,
-                                    modifier = Modifier.onGloballyPositioned { coords ->
-                                        itemYMap[entry.tab] = coords.boundsInRoot().top + coords.size.height / 2f
-                                    },
-                                    onClick = {
-                                        viewModel.selectTab(entry.tab)
-                                        if (!isWideDesktop) coroutineScope.launch { drawerState.close() }
-                                    }
-                                )
-                            }
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
-                            )
-                        }
 
                         if (filteredSchoolServices.isNotEmpty()) {
                             Text(
@@ -816,13 +732,13 @@ fun MeshMainApp(
         }
 
         val baseAlphaForOpaqueModal by animateFloatAsState(
-            targetValue = if (isCalculatorActive || isGiftSendActive) 0f else 1f,
+            targetValue = if (isCalculatorActive) 0f else 1f,
             animationSpec = spring(dampingRatio = 1f, stiffness = 600f),
             label = "base_modal_alpha"
         )
         val mainScaffoldContent: @Composable () -> Unit = {
             Box(
-                modifier = if (isCalculatorActive || isGiftSendActive) {
+                modifier = if (isCalculatorActive) {
                     Modifier.fillMaxSize().graphicsLayer { alpha = baseAlphaForOpaqueModal }
                 } else {
                     Modifier.fillMaxSize()
@@ -921,7 +837,6 @@ fun MeshMainApp(
                                                             modifier = Modifier
                                                                 .size(48.dp)
                                                                 .clip(CircleShape)
-                                                                .onGloballyPositioned { if (showOnboardingGuide) menuTargetRect = it.boundsInRoot() }
                                                                 .combinedClickable(
                                                                     onClick = {
                                                                         if (isTopMenu) {
@@ -961,7 +876,7 @@ fun MeshMainApp(
                                                         onDisable = { viewModel.disablePrivacyMode() },
                                                         onOpenSettings = openPrivacySheet
                                                     )
-                                                    if (eventsFeedPlacement == "HEADER_LEFT" && !isGosuslugiProvider) {
+                                                    if (eventsFeedPlacement == "HEADER_LEFT") {
                                                         IconButton(
                                                             onClick = { viewModel.selectTab(MainTab.EVENTS_FEED) }
                                                         ) {
@@ -1030,7 +945,7 @@ fun MeshMainApp(
                                                 }
                                             }
 
-                                            if (eventsFeedPlacement == "HEADER_PROFILE_LEFT" && !isGosuslugiProvider) {
+                                            if (eventsFeedPlacement == "HEADER_PROFILE_LEFT") {
                                                 IconButton(
                                                     onClick = { viewModel.selectTab(MainTab.EVENTS_FEED) }
                                                 ) {
@@ -1042,8 +957,7 @@ fun MeshMainApp(
                                             }
 
                                             IconButton(
-                                                onClick = { viewModel.selectTab(MainTab.SETTINGS) },
-                                                modifier = Modifier.onGloballyPositioned { if (showOnboardingGuide) profileTargetRect = it.boundsInRoot() }
+                                                onClick = { viewModel.selectTab(MainTab.SETTINGS) }
                                             ) {
                                                 Box(
                                                     modifier = Modifier
@@ -1136,12 +1050,7 @@ fun MeshMainApp(
                                             tab = pageTab,
                                             viewModel = viewModel,
                                             isMonetEnabled = isMonetEnabled,
-                                            onToggleMonet = onToggleMonet,
-                                            onYearWrappedAnchorChanged = { rect ->
-                                                if (!isYearWrappedActive) {
-                                                    yearWrappedAnchorRef[0] = rect
-                                                }
-                                            }
+                                            onToggleMonet = onToggleMonet
                                         )
                                     }
                                 }
@@ -1158,12 +1067,7 @@ fun MeshMainApp(
                                         tab = tab,
                                         viewModel = viewModel,
                                         isMonetEnabled = isMonetEnabled,
-                                        onToggleMonet = onToggleMonet,
-                                        onYearWrappedAnchorChanged = { rect ->
-                                            if (!isYearWrappedActive) {
-                                                yearWrappedAnchorRef[0] = rect
-                                            }
-                                        }
+                                        onToggleMonet = onToggleMonet
                                     )
                                 }
                             }
@@ -1283,8 +1187,7 @@ fun MeshMainApp(
                                                     onSelectMenuStyle = { viewModel.setMenuStyle(it) }
                                                 )
                                             }
-                                        },
-                                        modifier = Modifier.onGloballyPositioned { dockTargetRect = it.boundsInRoot() }
+                                        }
                                     )
                                 } else {
                                     ExpressiveFloatingDock(
@@ -1299,8 +1202,7 @@ fun MeshMainApp(
                                             }
                                         } else {
                                             null
-                                        },
-                                        modifier = Modifier.onGloballyPositioned { dockTargetRect = it.boundsInRoot() }
+                                        }
                                     )
                                 }
                             }
@@ -1333,11 +1235,6 @@ fun MeshMainApp(
                         icon = icon
                     )
                 }
-            }
-            val collegeDesktopEntries = remember(filteredCollegeServices, dockTabs) {
-                filteredCollegeServices
-                    .filter { it.tab !in dockTabs }
-                    .map { DesktopNavEntry(it.tab, it.label, mainTabMeta(it.tab).third, it.icon) }
             }
             val schoolDesktopEntries = remember(filteredSchoolServices, dockTabs) {
                 filteredSchoolServices
@@ -1375,8 +1272,6 @@ fun MeshMainApp(
                 searchQuery.isNotBlank() ||
                 canNavigateBack ||
                 isCalculatorActive ||
-                isGiftSendActive ||
-                isYearWrappedActive ||
                 isDashboardEditMode
 
             Row(
@@ -1394,7 +1289,7 @@ fun MeshMainApp(
                     profile = profile,
                     activeGpa = activeGpa,
                     primaryEntries = primaryDesktopEntries,
-                    collegeEntries = collegeDesktopEntries,
+                    collegeEntries = emptyList(),
                     schoolEntries = schoolDesktopEntries,
                     achievementEntries = achievementDesktopEntries,
                     systemEntries = systemDesktopEntries,
@@ -1404,12 +1299,7 @@ fun MeshMainApp(
                         if (idx >= 0 && pagerState.currentPage != idx) {
                             coroutineScope.launch { pagerState.scrollToPage(idx) }
                         }
-                    },
-                    modifier = if (showOnboardingGuide) {
-                Modifier.onGloballyPositioned { menuTargetRect = it.boundsInRoot() }
-            } else {
-                Modifier
-            }
+                    }
                 )
 
                 Column(
@@ -1454,7 +1344,7 @@ fun MeshMainApp(
                             if (isDashboardEditMode) viewModel.exitDashboardEditMode()
                             else viewModel.enterDashboardEditMode()
                         },
-                        showEventsButton = eventsFeedPlacement != "HIDDEN" && !isGosuslugiProvider,
+                        showEventsButton = eventsFeedPlacement != "HIDDEN",
                         isEventsSelected = currentTab == MainTab.EVENTS_FEED,
                         onOpenEvents = { viewModel.selectTab(MainTab.EVENTS_FEED) }
                     )
@@ -1495,12 +1385,7 @@ fun MeshMainApp(
                                         tab = tab,
                                         viewModel = viewModel,
                                         isMonetEnabled = isMonetEnabled,
-                                        onToggleMonet = onToggleMonet,
-                                        onYearWrappedAnchorChanged = { rect ->
-                                            if (!isYearWrappedActive) {
-                                                yearWrappedAnchorRef[0] = rect
-                                            }
-                                        }
+                                        onToggleMonet = onToggleMonet
                                     )
                                 }
                             }
@@ -1566,48 +1451,13 @@ fun MeshMainApp(
             }
         }
 
-        AnimatedVisibility(
-            visible = !isCalculatorActive && isGiftSendActive,
-            enter = slideInHorizontally(
-                animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f)
-            ) { it / 4 } + fadeIn(animationSpec = spring(stiffness = 460f)),
-            exit = fadeOut(animationSpec = spring(stiffness = 500f)) + scaleOut(
-                targetScale = 0.94f,
-                animationSpec = spring(stiffness = 500f)
-            )
-        ) {
-            GiftSendScreen(viewModel = viewModel)
-        }
-
-        ru.mesh.expressive.feature.wrapped.YearWrappedLauncherOverlay(
-            visible = isYearWrappedActive,
-            anchorRect = if (isYearWrappedActive) (yearWrappedAnchorRef[0] ?: yearWrappedAnchorRect) else yearWrappedAnchorRect,
-            year = ru.mesh.expressive.feature.wrapped.YearWrappedAvailability.targetCalendarYear(),
-            predictiveBackProgress = 0f
-        ) {
-            ru.mesh.expressive.feature.wrapped.YearWrappedScreen(
-                uiState = yearWrappedUiState,
-                onRetry = { viewModel.retryYearWrapped() },
-                onClose = { viewModel.closeYearWrapped() }
-            )
-        }
-
         if (isTopMenu && currentTab != MainTab.AUTH) {
             val topMenuSections = remember(
-                filteredCollegeServices,
                 filteredSchoolServices,
                 filteredAchievementServices,
                 filteredSystemServices
             ) {
                 buildList {
-                    if (filteredCollegeServices.isNotEmpty()) {
-                        add(
-                            NavMenuSection(
-                                title = "КОЛЛЕДЖ",
-                                entries = filteredCollegeServices.map { NavMenuEntry(it.tab, it.label, it.icon) }
-                            )
-                        )
-                    }
                     if (filteredSchoolServices.isNotEmpty()) {
                         add(
                             NavMenuSection(
@@ -1653,26 +1503,9 @@ fun MeshMainApp(
         CdzSolveOverlay(viewModel = viewModel)
         CdzResultOverlay(viewModel = viewModel)
 
-        if (showOnboardingGuide && currentTab != MainTab.AUTH) {
-            OnboardingGuideOverlay(
-                menuRect = menuTargetRect,
-                profileRect = profileTargetRect,
-                dockRect = dockTargetRect,
-                isTopMenu = isTopMenu,
-                initialUpdatesEnabled = isAutoUpdatesAndCounterEnabled,
-                onUpdatesEnabledChange = { viewModel.toggleAutoUpdatesAndCounter(it) },
-                onDismiss = { viewModel.completeOnboardingGuide() }
-            )
-        }
-
         if (showDockTabsDialog) {
-            val allAvailableTabs = remember(isGosuslugiProvider, isCollegeRegion) {
-                MainTab.entries.filter {
-                    it != MainTab.AUTH &&
-                        !(it == MainTab.SOFT_SKILLS && isGosuslugiProvider) &&
-                        !(it == MainTab.WORKBOOK && isGosuslugiProvider) &&
-                        (isCollegeRegion || (it != MainTab.GRADEBOOK && it != MainTab.STUDENT_CARD))
-                }
+            val allAvailableTabs = remember {
+                MainTab.entries.filter { it != MainTab.AUTH }
             }
             DockTabsEditorDialog(
                 currentTabs = dockTabs,
@@ -1692,12 +1525,8 @@ fun MeshMainApp(
         }
 
         if (showDrawerVisibilityDialog) {
-            val allDrawerTabs = remember(isGosuslugiProvider, isCollegeRegion) {
-                buildAllDrawerTabs(
-                    isCollegeRegion = isCollegeRegion,
-                    isGosuslugiProvider = isGosuslugiProvider,
-                    includeMoskvenok = true
-                )
+            val allDrawerTabs = remember {
+                buildAllDrawerTabs()
             }
             DrawerVisibilityDialog(
                 visibleTabs = drawerVisibleTabs,
@@ -1749,19 +1578,11 @@ private fun tabTitle(tab: MainTab): String = when (tab) {
     MainTab.MARKS -> "Оценки"
     MainTab.EXAMS -> "Портфолио и Экзамены"
     MainTab.PORTFOLIO -> "Портфолио и Экзамены"
-    MainTab.GIFTS -> "Подарки и Звезды"
-    MainTab.TOURNAMENTS -> "Турниры на звёзды"
     MainTab.CLASSMATES -> "Мой класс"
-    MainTab.CIRCLES -> "Кружки и секции"
     MainTab.SOFT_SKILLS -> "Учебные навыки"
-    MainTab.WORKBOOK -> "Электронная тетрадь"
     MainTab.RATING -> "Рейтинг"
     MainTab.ATTENDANCE -> "Посещаемость"
-    MainTab.MEALS -> "Москвёнок"
-    MainTab.MOSKVENOK -> "Карта «Москвёнок»"
     MainTab.EVENTS_FEED -> "Лента событий"
-    MainTab.GRADEBOOK -> "Зачетная книжка"
-    MainTab.STUDENT_CARD -> "Студенческий билет"
     MainTab.SETTINGS -> "Настройки"
     MainTab.AUTH -> "Авторизация"
 }
@@ -1771,36 +1592,23 @@ private fun TabScreenContent(
     tab: MainTab,
     viewModel: MeshMainViewModel,
     isMonetEnabled: Boolean,
-    onToggleMonet: (Boolean) -> Unit,
-    onYearWrappedAnchorChanged: (Rect) -> Unit = {}
+    onToggleMonet: (Boolean) -> Unit
 ) {
     when (tab) {
         MainTab.DASHBOARD -> DashboardScreen(
             viewModel = viewModel,
-            onNavigate = { viewModel.selectTab(it) },
-            onYearWrappedAnchorChanged = onYearWrappedAnchorChanged
+            onNavigate = { viewModel.selectTab(it) }
         )
         MainTab.SCHEDULE -> ScheduleScreen(viewModel = viewModel)
         MainTab.HOMEWORK -> HomeworkScreen(viewModel = viewModel)
         MainTab.MARKS -> MarksScreen(viewModel = viewModel)
         MainTab.EXAMS -> PortfolioScreen(viewModel = viewModel, initialTabIndex = 3)
         MainTab.PORTFOLIO -> PortfolioScreen(viewModel = viewModel)
-        MainTab.GIFTS -> GiftsScreen(
-            viewModel = viewModel,
-            onOpenTournaments = { viewModel.selectTab(MainTab.TOURNAMENTS) }
-        )
-        MainTab.TOURNAMENTS -> TournamentsScreen(viewModel = viewModel)
         MainTab.CLASSMATES -> ClassmatesScreen(viewModel = viewModel)
-        MainTab.CIRCLES -> CirclesScreen(viewModel = viewModel)
         MainTab.SOFT_SKILLS -> SoftSkillsScreen(viewModel = viewModel)
-        MainTab.WORKBOOK -> WorkbookScreen(viewModel = viewModel)
         MainTab.RATING -> RatingScreen(viewModel = viewModel)
         MainTab.ATTENDANCE -> AttendanceScreen(viewModel = viewModel)
-        MainTab.MEALS -> MealsScreen(viewModel = viewModel)
-        MainTab.MOSKVENOK -> MoskvenokScreen(viewModel = viewModel)
         MainTab.EVENTS_FEED -> EventsFeedScreen(viewModel = viewModel)
-        MainTab.GRADEBOOK -> GradebookScreen(viewModel = viewModel)
-        MainTab.STUDENT_CARD -> StudentCardScreen(viewModel = viewModel)
         MainTab.AUTH -> AuthScreen(
             viewModel = viewModel,
             onAuthSuccess = { viewModel.selectTab(MainTab.DASHBOARD) }

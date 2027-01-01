@@ -54,15 +54,3 @@ data class LessonNoteItem(
         }
     }
 }
-
-@Serializable
-data class CustomClubItem(
-    val id: String = generateRandomUuid(),
-    val title: String = "",
-    val daysOfWeek: Set<Int> = emptySet(), // ISO 1 = ПН .. 7 = ВС
-    val startTime: String = "16:50",
-    val endTime: String = "18:20",
-    val room: String = "",
-    val teacher: String = "",
-    val isEnabled: Boolean = true
-)
