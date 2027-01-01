@@ -14,6 +14,10 @@ on:
         required: false
         default: ""
 
+concurrency:
+  group: ios-release-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-ipa:
     runs-on: macos-15
@@ -82,7 +86,7 @@ jobs:
               data = plistlib.load(f)
           data["CFBundleShortVersionString"] = os.environ["VERSION"]
           data["CFBundleVersion"] = os.environ["VERSION_CODE"]
-          data["CFBundleDisplayName"] = "МЭШ Expressive"
+          data["CFBundleDisplayName"] = "МЭШ Дагестан"
           with open(path, "wb") as f:
               plistlib.dump(data, f, sort_keys=False)
           print(f"Synced Info.plist to {data['CFBundleShortVersionString']} ({data['CFBundleVersion']})")
@@ -108,7 +112,7 @@ jobs:
             -archivePath "$PWD/build/MeshExpressive.xcarchive" \
             MARKETING_VERSION="${{ steps.version.outputs.version }}" \
             CURRENT_PROJECT_VERSION="${{ steps.version.outputs.version_code }}" \
-            PRODUCT_BUNDLE_IDENTIFIER="ru.mesh.expressive" \
+            PRODUCT_BUNDLE_IDENTIFIER="ru.mesh.expressive.dagestan" \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO
@@ -118,13 +122,13 @@ jobs:
         run: |
           VERSION="${{ steps.version.outputs.version }}"
           VERSION_CODE="${{ steps.version.outputs.version_code }}"
-          EXPECTED_BUNDLE_ID="ru.mesh.expressive"
-          EXPECTED_DISPLAY_NAME="МЭШ Expressive"
+          EXPECTED_BUNDLE_ID="ru.mesh.expressive.dagestan"
+          EXPECTED_DISPLAY_NAME="МЭШ Дагестан"
           TAG_NAME="${GITHUB_REF_NAME}"
           if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && -n "${{ inputs.tag }}" ]]; then
             TAG_NAME="${{ inputs.tag }}"
           fi
-          IPA_NAME="MeshExpressive-${VERSION}-ios.ipa"
+          IPA_NAME="MeshDagestan-${VERSION}-ios.ipa"
 
           rm -rf build/ipa "build/$IPA_NAME" "build/$IPA_NAME.sha256"
           mkdir -p build/ipa/Payload

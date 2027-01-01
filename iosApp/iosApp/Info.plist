@@ -5,7 +5,7 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>ru</string>
     <key>CFBundleDisplayName</key>
-    <string>МЭШ Expressive</string>
+    <string>МЭШ Дагестан</string>
     <key>CFBundleExecutable</key>
     <string>$(EXECUTABLE_NAME)</string>
     <key>CFBundleIdentifier</key>
@@ -55,7 +55,7 @@
     <array>
         <dict>
             <key>CFBundleURLName</key>
-            <string>ru.mesh.expressive.oauth</string>
+            <string>ru.mesh.expressive.dagestan.oauth</string>
             <key>CFBundleURLSchemes</key>
             <array>
                 <string>dnevnik-myschool</string>
